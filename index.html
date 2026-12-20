@@ -1,0 +1,2340 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sinuca 8-Ball Clube Online — Edição Campeonato</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at 50% 0%, #1e293b 0%, #090d16 70%, #04070d 100%);
+            color: #f8fafc;
+            margin: 0;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        /* Botões estilizados de jogo */
+        .btn-game {
+            transition: all 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+        }
+        .btn-game:hover:not(:disabled) {
+            transform: translateY(-1px);
+            filter: brightness(1.08);
+        }
+        .btn-game:active:not(:disabled) {
+            transform: translateY(1px) scale(0.98);
+        }
+        .btn-game:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        .btn-emerald {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            border: 1px solid #34d399;
+        }
+        .btn-amber {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            border: 1px solid #fbbf24;
+        }
+        .btn-slate {
+            background: linear-gradient(135deg, #334155 0%, #1e293b 100%);
+            border: 1px solid #475569;
+        }
+        .btn-danger {
+            background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+            border: 1px solid #f87171;
+        }
+
+        /* Container do Canvas responsivo */
+        #table-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 960px;
+            aspect-ratio: 920 / 500;
+            margin: 0 auto;
+            border-radius: 18px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78), 0 0 0 2px rgba(217, 119, 6, 0.35);
+            overflow: hidden;
+            background: #0b1120;
+            touch-action: none;
+        }
+        canvas#poolCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+
+        /* Barra de força interativa */
+        .power-track {
+            position: relative;
+            height: 44px;
+            border-radius: 12px;
+            background: linear-gradient(90deg, #0f172a 0%, #1e293b 100%);
+            border: 1px solid #334155;
+            overflow: hidden;
+            cursor: ew-resize;
+            touch-action: none;
+        }
+        .power-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #22c55e 0%, #eab308 55%, #f97316 80%, #ef4444 100%);
+            transition: width 0.03s linear;
+            pointer-events: none;
+        }
+        .power-thumb {
+            position: absolute;
+            top: 3px;
+            bottom: 3px;
+            width: 16px;
+            border-radius: 8px;
+            background: #ffffff;
+            box-shadow: 0 0 12px rgba(255,255,255,0.8);
+            transform: translateX(-50%);
+            pointer-events: none;
+            left: 0%;
+        }
+
+        /* Seletor de Spin (Bola Branca) */
+        .spin-pad {
+            position: relative;
+            width: 68px;
+            height: 68px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 30%, #ffffff 0%, #e2e8f0 65%, #94a3b8 100%);
+            box-shadow: inset -4px -4px 10px rgba(0,0,0,0.35), 0 4px 12px rgba(0,0,0,0.5);
+            cursor: pointer;
+            touch-action: none;
+            flex-shrink: 0;
+        }
+        .spin-dot {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #ef4444;
+            border: 2px solid #ffffff;
+            box-shadow: 0 0 6px rgba(239, 68, 68, 0.85);
+            transform: translate(-50%, -50%);
+            left: 50%;
+            top: 50%;
+            pointer-events: none;
+        }
+
+        /* Animações sutis */
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5); }
+            50% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+        }
+        .turn-active {
+            animation: pulseGlow 1.8s infinite;
+            border-color: #10b981 !important;
+        }
+        /* Scrollbar discreta */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 99px; }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+    <!-- BARRA SUPERIOR -->
+    <header class="w-full bg-slate-900/90 backdrop-blur-md border-b border-slate-800 px-3 sm:px-6 py-2.5 sticky top-0 z-30">
+        <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-full bg-slate-950 border-2 border-amber-400 flex items-center justify-center shadow-lg">
+                    <span class="text-xs font-black text-white bg-slate-900 w-5 h-5 rounded-full flex items-center justify-center border border-slate-600">8</span>
+                </div>
+                <div>
+                    <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white leading-tight">
+                        SINUCA 8-BALL <span class="text-emerald-400">ONLINE</span>
+                    </h1>
+                    <p class="text-[11px] text-amber-300/90 font-medium leading-tight">Edição Campeonato • Caçapas Ultra-Justas</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                <button id="btnFeltTheme" class="btn-game btn-slate text-xs font-semibold px-2.5 py-1.5 rounded-lg text-slate-200 flex items-center gap-1.5" title="Mudar cor do feltro">
+                    <span>🎨</span><span class="hidden sm:inline" id="feltThemeLabel">Esmeralda</span>
+                </button>
+                <button id="btnSound" class="btn-game btn-slate text-xs font-semibold px-2.5 py-1.5 rounded-lg text-slate-200" title="Ativar/Desativar Som">
+                    🔊
+                </button>
+                <button id="btnHistory" class="btn-game btn-amber text-xs font-bold px-3 py-1.5 rounded-lg text-slate-950 flex items-center gap-1">
+                    🏆 Histórico
+                </button>
+                <button id="btnLeaveRoom" class="hidden btn-game btn-danger text-xs font-bold px-3 py-1.5 rounded-lg text-white">
+                    Sair
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- NOTIFICAÇÃO FLUTUANTE (TOAST) -->
+    <div id="toastContainer" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col gap-2 items-center w-full max-w-md px-4"></div>
+
+    <!-- TELA 1: LOBBY -->
+    <main id="lobbyScreen" class="flex-1 flex items-center justify-center p-4">
+        <div class="w-full max-w-4xl grid grid-cols-1 md:grid-cols-12 gap-5">
+            <!-- Painel Esquerdo: Perfil e Ações -->
+            <div class="md:col-span-7 bg-slate-900/85 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-2xl flex flex-col justify-between gap-5">
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 rounded-full">
+                            2 Dispositivos em Tempo Real
+                        </span>
+                        <span id="connStatus" class="text-xs text-slate-400 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> Conectando...
+                        </span>
+                    </div>
+
+                    <h2 class="text-2xl sm:text-3xl font-black text-white mb-1">Clube de Sinuca 8-Ball</h2>
+                    <p class="text-sm text-slate-400 mb-5">Caçapas reduzidas padrão campeonato, física com efeito (spin), mira profissional e placar online.</p>
+
+                    <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">Seu Apelido</label>
+                    <input id="playerNameInput" type="text" maxlength="16" placeholder="Ex: Jogador Pro"
+                        class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl px-4 py-3 text-white font-semibold outline-none transition mb-4">
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                        <button id="btnCreateRoom" class="btn-game btn-emerald text-white font-bold py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 text-sm">
+                            🎱 Criar Sala Online
+                        </button>
+                        <button id="btnLocalMode" class="btn-game btn-amber text-slate-950 font-bold py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 text-sm">
+                            👥 Jogar Local (2P)
+                        </button>
+                    </div>
+
+                    <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+                        <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Entrar com Código da Sala</label>
+                        <div class="flex gap-2">
+                            <input id="roomCodeInput" type="text" maxlength="5" placeholder="EX: A7K9P"
+                                class="flex-1 bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-white font-mono font-bold uppercase tracking-widest outline-none">
+                            <button id="btnJoinCode" class="btn-game btn-slate text-white font-bold px-5 py-2.5 rounded-xl text-sm">
+                                Entrar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="text-xs text-slate-500 flex items-center justify-between pt-2 border-t border-slate-800/80">
+                    <span>Regras Oficiais Bola 8 • Caçapas 16.5mm / 15.8mm</span>
+                    <span id="myUidBadge" class="font-mono text-[10px] text-slate-500">ID: ...</span>
+                </div>
+            </div>
+
+            <!-- Painel Direito: Salas Abertas -->
+            <div class="md:col-span-5 bg-slate-900/85 border border-slate-800 rounded-2xl p-5 shadow-2xl flex flex-col">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                        🌐 Salas Abertas
+                    </h3>
+                    <span id="openRoomsCount" class="text-xs font-bold bg-slate-800 text-emerald-400 px-2 py-0.5 rounded-full">0</span>
+                </div>
+                <div id="openRoomsList" class="flex-1 overflow-y-auto space-y-2.5 max-h-80 pr-1">
+                    <div class="text-center text-slate-500 text-xs py-10">
+                        Nenhuma sala aguardando jogador no momento.<br>Crie uma sala ao lado!
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- TELA 2: JOGO -->
+    <section id="gameScreen" class="hidden flex-1 flex flex-col items-center justify-start px-2 sm:px-4 py-3 gap-3 max-w-6xl w-full mx-auto">
+
+        <!-- Banner de Sala / Aguardando Adversário -->
+        <div id="roomBanner" class="hidden w-full max-w-[960px] bg-slate-900/90 border border-amber-500/40 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <span class="text-xs text-slate-300">Código da Sala:</span>
+                <span id="displayRoomCode" class="font-mono font-black text-lg tracking-widest text-amber-400 bg-slate-950 px-3 py-0.5 rounded-lg border border-amber-500/30">-----</span>
+                <button id="btnCopyCode" class="btn-game btn-slate text-xs font-semibold px-2.5 py-1 rounded-lg text-white">📋 Copiar</button>
+            </div>
+            <div id="waitingOpponentMsg" class="text-xs font-semibold text-emerald-400 flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                Aguardando o 2º jogador entrar...
+            </div>
+        </div>
+
+        <!-- Placar dos 2 Jogadores -->
+        <div class="w-full max-w-[960px] grid grid-cols-1 sm:grid-cols-11 gap-2 items-center">
+            <!-- Jogador 1 -->
+            <div id="cardP1" class="sm:col-span-5 bg-slate-900/90 border-2 border-slate-800 rounded-xl px-3.5 py-2 flex items-center justify-between gap-2 transition">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                        <span id="p1Name" class="font-bold text-sm text-white truncate">Jogador 1</span>
+                        <span id="p1GroupBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">Aberta</span>
+                    </div>
+                    <div id="p1Balls" class="flex items-center gap-1 mt-1.5 flex-wrap min-h-[18px]"></div>
+                </div>
+                <span id="p1TurnTag" class="hidden text-[10px] font-black uppercase tracking-wider bg-emerald-500 text-slate-950 px-2 py-0.5 rounded-md shrink-0">Sua Vez</span>
+            </div>
+
+            <!-- Centro: Status / Desistir -->
+            <div class="sm:col-span-1 flex sm:flex-col items-center justify-center gap-1">
+                <span class="text-xs font-black text-slate-500">VS</span>
+                <button id="btnForfeit" class="text-[11px] font-semibold text-red-400 hover:text-red-300 underline">Desistir</button>
+            </div>
+
+            <!-- Jogador 2 -->
+            <div id="cardP2" class="sm:col-span-5 bg-slate-900/90 border-2 border-slate-800 rounded-xl px-3.5 py-2 flex items-center justify-between gap-2 transition">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                        <span id="p2Name" class="font-bold text-sm text-white truncate">Aguardando...</span>
+                        <span id="p2GroupBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">Aberta</span>
+                    </div>
+                    <div id="p2Balls" class="flex items-center gap-1 mt-1.5 flex-wrap min-h-[18px]"></div>
+                </div>
+                <span id="p2TurnTag" class="hidden text-[10px] font-black uppercase tracking-wider bg-amber-400 text-slate-950 px-2 py-0.5 rounded-md shrink-0">Vez</span>
+            </div>
+        </div>
+
+        <!-- Barra de Mensagem de Status / Bola na Mão -->
+        <div id="statusBar" class="w-full max-w-[960px] bg-slate-900/80 border border-slate-800 rounded-xl px-4 py-1.5 text-center text-xs sm:text-sm font-semibold text-slate-200">
+            Prepare sua tacada! Mire na mesa e arraste a barra de força.
+        </div>
+
+        <!-- MESA DE SINUCA (CANVAS) -->
+        <div id="table-wrapper">
+            <canvas id="poolCanvas"></canvas>
+        </div>
+
+        <!-- CONTROLES FORA DO CANVAS (BARRA DE FORÇA + SPIN + MIRA FINA) -->
+        <div class="w-full max-w-[960px] bg-slate-900/90 border border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xl">
+            <div class="flex flex-col md:flex-row items-center gap-4">
+
+                <!-- 1. Seletor de Efeito (Spin) -->
+                <div class="flex items-center gap-3 shrink-0">
+                    <div class="flex flex-col items-center">
+                        <div id="spinPad" class="spin-pad" title="Clique ou arraste para aplicar efeito na bola branca">
+                            <!-- Linhas de referência -->
+                            <div class="absolute inset-x-2 top-1/2 h-px bg-slate-400/40 pointer-events-none"></div>
+                            <div class="absolute inset-y-2 left-1/2 w-px bg-slate-400/40 pointer-events-none"></div>
+                            <div id="spinDot" class="spin-dot"></div>
+                        </div>
+                        <button id="btnResetSpin" class="mt-1 text-[10px] font-bold text-slate-400 hover:text-white uppercase tracking-wider">Centralizar</button>
+                    </div>
+                    <div class="text-[11px] text-slate-300 leading-tight w-24">
+                        <div class="font-bold text-white mb-0.5">Efeito (Spin)</div>
+                        <div id="spinLabel" class="text-emerald-400 font-semibold">Centro</div>
+                        <div class="text-[10px] text-slate-500 mt-0.5">Puxada / Seguida / Lateral</div>
+                    </div>
+                </div>
+
+                <!-- 2. Barra de Força Interativa (Arraste e Solte) -->
+                <div class="flex-1 w-full">
+                    <div class="flex items-center justify-between text-xs mb-1.5">
+                        <span class="font-bold text-slate-200">⚡ Barra de Força <span class="text-slate-400 font-normal">(arraste e solte para tacar)</span></span>
+                        <span id="powerPercent" class="font-mono font-black text-amber-400">0%</span>
+                    </div>
+                    <div id="powerTrack" class="power-track">
+                        <div id="powerFill" class="power-fill"></div>
+                        <div id="powerThumb" class="power-thumb"></div>
+                        <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                            <span id="powerHint" class="text-xs font-bold text-white/90 drop-shadow">ARRASTE PARA A DIREITA ➔</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Controles de Mira Profissional (Travar + Ajuste Fino) -->
+                <div class="flex items-center gap-2 shrink-0 flex-wrap justify-center">
+                    <button id="btnAimLeft" class="btn-game btn-slate w-10 h-10 rounded-xl font-black text-white text-sm flex items-center justify-center" title="Ajuste Fino Esquerda (Seta ◀)">◀</button>
+                    <button id="btnLockAim" class="btn-game btn-slate h-10 px-3 rounded-xl font-bold text-xs text-white flex items-center gap-1.5" title="Travar/Destravar Mira">
+                        <span id="lockIcon">🔓</span><span id="lockText">Mira Livre</span>
+                    </button>
+                    <button id="btnAimRight" class="btn-game btn-slate w-10 h-10 rounded-xl font-black text-white text-sm flex items-center justify-center" title="Ajuste Fino Direita (Seta ▶)">▶</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- MODAL: FIM DE PARTIDA (GANHADOR E PERDEDOR) -->
+    <div id="gameOverModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-amber-500/40 rounded-2xl max-w-md w-full p-6 text-center shadow-2xl">
+            <div class="text-5xl mb-3">🏆</div>
+            <h2 class="text-2xl font-black text-white mb-1">Fim de Partida!</h2>
+            <p id="gameOverReason" class="text-sm text-slate-300 mb-5">Bola 8 encaçapada com perfeição.</p>
+
+            <div class="grid grid-cols-2 gap-3 mb-6">
+                <div class="bg-emerald-500/15 border border-emerald-500/40 rounded-xl p-3">
+                    <div class="text-[10px] font-bold uppercase text-emerald-400">Ganhador</div>
+                    <div id="winnerNameDisplay" class="font-black text-white text-base truncate mt-0.5">-</div>
+                </div>
+                <div class="bg-red-500/15 border border-red-500/40 rounded-xl p-3">
+                    <div class="text-[10px] font-bold uppercase text-red-400">Perdedor</div>
+                    <div id="loserNameDisplay" class="font-black text-white text-base truncate mt-0.5">-</div>
+                </div>
+            </div>
+
+            <div class="flex gap-3">
+                <button id="btnRematch" class="flex-1 btn-game btn-emerald text-white font-bold py-3 rounded-xl text-sm">🔄 Revanche</button>
+                <button id="btnBackToLobby" class="flex-1 btn-game btn-slate text-white font-bold py-3 rounded-xl text-sm">🏠 Lobby</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: HISTÓRICO E RANKING -->
+    <div id="historyModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+                <h3 class="text-lg font-black text-white flex items-center gap-2">🏆 Histórico & Ranking</h3>
+                <button id="btnCloseHistory" class="btn-game btn-slate px-3 py-1 rounded-lg text-xs font-bold text-white">✕ Fechar</button>
+            </div>
+            <div class="p-5 overflow-y-auto space-y-5">
+                <!-- Ranking -->
+                <div>
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-amber-400 mb-2">Ranking de Jogadores</h4>
+                    <div id="leaderboardList" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        <div class="text-slate-500">Nenhuma partida registrada ainda.</div>
+                    </div>
+                </div>
+                <!-- Partidas Recentes -->
+                <div>
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-400 mb-2">Partidas Recentes</h4>
+                    <div id="matchHistoryList" class="space-y-2 text-xs">
+                        <div class="text-slate-500">Sem histórico de partidas.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DE CONFIRMAÇÃO DE DESISTÊNCIA (SEM confirm()) -->
+    <div id="forfeitModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-red-500/40 rounded-2xl max-w-sm w-full p-5 text-center shadow-2xl">
+            <h3 class="text-lg font-black text-white mb-2">Desistir da Partida?</h3>
+            <p class="text-xs text-slate-300 mb-5">Ao desistir, seu adversário será declarado vencedor e o resultado será salvo no histórico.</p>
+            <div class="flex gap-3">
+                <button id="btnConfirmForfeit" class="flex-1 btn-game btn-danger text-white font-bold py-2.5 rounded-xl text-sm">Sim, Desistir</button>
+                <button id="btnCancelForfeit" class="flex-1 btn-game btn-slate text-white font-bold py-2.5 rounded-xl text-sm">Cancelar</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, updateDoc, addDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // =========================================================================
+        // 1. CONFIGURAÇÃO FIREBASE & ESTADO ONLINE (COM FALLBACK SEGURO)
+        // =========================================================================
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'sinuca-8ball-pro';
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let onlineEnabled = false;
+
+        let localHistoryCache = []; // Fallback em memória se Firebase não estiver disponível
+        let currentRoomId = null;
+        let myRole = null; // 'p1' | 'p2' | 'local'
+        let roomUnsub = null;
+        let roomsListUnsub = null;
+        let historyUnsub = null;
+        let lastShotTimestamp = 0;
+
+        async function initFirebase() {
+            const statusEl = document.getElementById('connStatus');
+            try {
+                if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+                    throw new Error('Configuração Firebase ausente');
+                }
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                currentUser = auth.currentUser;
+                onlineEnabled = true;
+                document.getElementById('myUidBadge').textContent = `ID: ${currentUser.uid}`;
+                statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Online Pronto`;
+                listenOpenRooms();
+                listenMatchHistory();
+            } catch (err) {
+                console.warn('Modo offline/local ativado:', err.message);
+                onlineEnabled = false;
+                const fallbackId = 'local-' + Math.random().toString(36).slice(2, 8);
+                currentUser = { uid: fallbackId };
+                document.getElementById('myUidBadge').textContent = `ID: ${fallbackId}`;
+                statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> Modo Local`;
+            }
+        }
+
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const el = document.createElement('div');
+            const colors = {
+                info: 'bg-slate-800 border-slate-600 text-white',
+                success: 'bg-emerald-900/95 border-emerald-400 text-emerald-100',
+                error: 'bg-red-900/95 border-red-400 text-red-100',
+                warn: 'bg-amber-900/95 border-amber-400 text-amber-100'
+            };
+            el.className = `px-4 py-2 rounded-xl border text-xs sm:text-sm font-bold shadow-xl backdrop-blur-md transition-all ${colors[type] || colors.info}`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateY(-8px)';
+                setTimeout(() => el.remove(), 250);
+            }, 2800);
+        }
+
+        // =========================================================================
+        // 2. SISTEMA DE ÁUDIO SINTETIZADO (WEB AUDIO API)
+        // =========================================================================
+        const SoundFX = {
+            ctx: null,
+            muted: false,
+            init() {
+                if (!this.ctx) {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (AC) this.ctx = new AC();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+            },
+            playCue(power = 0.6) {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(160 + power * 120, now);
+                osc.frequency.exponentialRampToValueAtTime(55, now + 0.08);
+                gain.gain.setValueAtTime(Math.min(0.45, 0.12 + power * 0.35), now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(now); osc.stop(now + 0.09);
+            },
+            playBallHit(intensity = 0.5) {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const vol = Math.min(0.4, Math.max(0.03, intensity * 0.35));
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(1400 + Math.random() * 350, now);
+                osc.frequency.exponentialRampToValueAtTime(420, now + 0.035);
+                gain.gain.setValueAtTime(vol, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(now); osc.stop(now + 0.04);
+            },
+            playCushion(intensity = 0.4) {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(115, now);
+                osc.frequency.exponentialRampToValueAtTime(45, now + 0.07);
+                gain.gain.setValueAtTime(Math.min(0.3, Math.max(0.03, intensity * 0.25)), now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(now); osc.stop(now + 0.075);
+            },
+            playPocket() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(220, now);
+                osc.frequency.exponentialRampToValueAtTime(75, now + 0.18);
+                gain.gain.setValueAtTime(0.35, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(now); osc.stop(now + 0.2);
+            },
+            playFoul() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(180, now);
+                osc.frequency.linearRampToValueAtTime(110, now + 0.25);
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(now); osc.stop(now + 0.28);
+            }
+        };
+
+        // =========================================================================
+        // 3. CONSTANTES DA MESA — CAÇAPAS ULTRA-JUSTAS (PADRÃO CAMPEONATO)
+        // =========================================================================
+        const TABLE_W = 920;
+        const TABLE_H = 500;
+        const RAIL = 48;
+        const BALL_R = 13.5;
+
+        // CAÇAPAS SUPER ESTREITAS (CAMPEONATO ULTRA-JUSTO)
+        // Canto: 16.5px (~1.22x o raio da bola) | Meio: 15.8px (~1.17x o raio da bola)
+        const POCKET_R_CORNER = 16.5;
+        const POCKET_R_SIDE = 15.8;
+        const CORNER_GAP = 17.5; // Abertura da tabela nos cantos
+        const SIDE_GAP = 16.2;   // Abertura da tabela no meio
+        const JAW_R = 4.2;       // Raio físico dos bicos/mandíbulas das caçapas
+
+        const FRICTION = 0.986;
+        const MIN_SPEED = 0.065;
+        const MAX_SHOT_SPEED = 24.5;
+
+        const FELT_THEMES = [
+            { name: 'Esmeralda', inner: '#0f7a53', outer: '#074730', cushion: '#0b6644' },
+            { name: 'Torneio Azul', inner: '#1d4ed8', outer: '#172554', cushion: '#1e40af' },
+            { name: 'Bordô Clube', inner: '#881337', outer: '#450a1e', cushion: '#6b0f2b' }
+        ];
+        let feltThemeIdx = 0;
+
+        // 6 Caçapas Ultra-Justas com posição, raio e animação de vibração da rede
+        const POCKETS = [
+            { id: 0, x: RAIL + 1.5, y: RAIL + 1.5, r: POCKET_R_CORNER, type: 'corner', corner: 'tl', pulse: 0 },
+            { id: 1, x: TABLE_W / 2, y: RAIL - 4.5, r: POCKET_R_SIDE, type: 'side', side: 'top', pulse: 0 },
+            { id: 2, x: TABLE_W - RAIL - 1.5, y: RAIL + 1.5, r: POCKET_R_CORNER, type: 'corner', corner: 'tr', pulse: 0 },
+            { id: 3, x: RAIL + 1.5, y: TABLE_H - RAIL - 1.5, r: POCKET_R_CORNER, type: 'corner', corner: 'bl', pulse: 0 },
+            { id: 4, x: TABLE_W / 2, y: TABLE_H - RAIL + 4.5, r: POCKET_R_SIDE, type: 'side', side: 'bottom', pulse: 0 },
+            { id: 5, x: TABLE_W - RAIL - 1.5, y: TABLE_H - RAIL - 1.5, r: POCKET_R_CORNER, type: 'corner', corner: 'br', pulse: 0 }
+        ];
+
+        // Bicos físicos (Jaws/Knuckles) calibrados para as aberturas super estreitas
+        const JAW_POINTS = [
+            // Canto Superior Esquerdo
+            { x: RAIL + CORNER_GAP + 1, y: RAIL + 1 }, { x: RAIL + 1, y: RAIL + CORNER_GAP + 1 },
+            // Meio Superior
+            { x: TABLE_W / 2 - SIDE_GAP - 1, y: RAIL + 1 }, { x: TABLE_W / 2 + SIDE_GAP + 1, y: RAIL + 1 },
+            // Canto Superior Direito
+            { x: TABLE_W - RAIL - CORNER_GAP - 1, y: RAIL + 1 }, { x: TABLE_W - RAIL - 1, y: RAIL + CORNER_GAP + 1 },
+            // Canto Inferior Esquerdo
+            { x: RAIL + CORNER_GAP + 1, y: TABLE_H - RAIL - 1 }, { x: RAIL + 1, y: TABLE_H - RAIL - CORNER_GAP - 1 },
+            // Meio Inferior
+            { x: TABLE_W / 2 - SIDE_GAP - 1, y: TABLE_H - RAIL - 1 }, { x: TABLE_W / 2 + SIDE_GAP + 1, y: TABLE_H - RAIL - 1 },
+            // Canto Inferior Direito
+            { x: TABLE_W - RAIL - CORNER_GAP - 1, y: TABLE_H - RAIL - 1 }, { x: TABLE_W - RAIL - 1, y: TABLE_H - RAIL - CORNER_GAP - 1 }
+        ];
+
+        const BALL_COLORS = {
+            0: '#f8fafc',
+            1: '#facc15', 2: '#2563eb', 3: '#dc2626', 4: '#7c3aed',
+            5: '#f97316', 6: '#16a34a', 7: '#991b1b', 8: '#0f172a',
+            9: '#facc15', 10: '#2563eb', 11: '#dc2626', 12: '#7c3aed',
+            13: '#f97316', 14: '#16a34a', 15: '#991b1b'
+        };
+
+        // =========================================================================
+        // 4. ESTADO DO JOGO, MIRA, SPIN E EFEITOS VISUAIS
+        // =========================================================================
+        let gameState = {
+            mode: 'local', // 'local' | 'online'
+            status: 'waiting', // 'waiting' | 'playing' | 'finished'
+            p1: { uid: '', name: 'Jogador 1', group: null },
+            p2: { uid: '', name: 'Jogador 2', group: null },
+            turn: 'p1', // 'p1' | 'p2'
+            ballInHand: false,
+            isBreak: true,
+            winner: null,
+            loser: null,
+            reason: ''
+        };
+
+        let balls = [];
+        let isSimulating = false;
+        let firstHitBallId = null;
+        let pocketedThisTurn = [];
+
+        // Mira e Controles
+        let aimAngle = 0;
+        let aimLocked = false;
+        let targetedPocketId = -1;
+        let dragPower = 0; // 0..1
+        let isDraggingPower = false;
+        let cueSpinX = 0; // -1..1 (sidespin)
+        let cueSpinY = 0; // -1..1 (topspin < 0, backspin > 0)
+        let isDraggingCueBall = false;
+
+        // Partículas e Animações
+        let particles = [];
+        let shockwaves = [];
+        let floatingTexts = [];
+        let pocketingAnims = [];
+
+        // Canvas
+        const canvas = document.getElementById('poolCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function resizeCanvas() {
+            const wrapper = document.getElementById('table-wrapper');
+            if (!wrapper) return;
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const rect = wrapper.getBoundingClientRect();
+            canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+            canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+            ctx.setTransform(canvas.width / TABLE_W, 0, 0, canvas.height / TABLE_H, 0, 0);
+        }
+
+        function createInitialBalls() {
+            const arr = [];
+            // Bola Branca (0)
+            arr.push({
+                id: 0, x: TABLE_W * 0.26, y: TABLE_H / 2,
+                vx: 0, vy: 0, pocketed: false,
+                rotX: 0, rotY: 0, spinX: 0, spinY: 0, trail: []
+            });
+
+            // Triângulo oficial 8-Ball (15 bolas)
+            const startX = TABLE_W * 0.72;
+            const startY = TABLE_H / 2;
+            const gapX = BALL_R * 1.76;
+            const gapY = BALL_R * 2.04;
+
+            // Ordem padrão: Bola 8 no centro (row 2, col 1), uma lisa e uma listrada nos cantos de trás
+            const order = [
+                1,
+                9, 2,
+                3, 8, 10,
+                11, 4, 12, 5,
+                6, 13, 14, 7, 15
+            ];
+            let idx = 0;
+            for (let row = 0; row < 5; row++) {
+                for (let col = 0; col <= row; col++) {
+                    const bx = startX + row * gapX;
+                    const by = startY + (col - row / 2) * gapY;
+                    arr.push({
+                        id: order[idx++], x: bx, y: by,
+                        vx: 0, vy: 0, pocketed: false,
+                        rotX: Math.random() * 6, rotY: Math.random() * 6,
+                        spinX: 0, spinY: 0, trail: []
+                    });
+                }
+            }
+            return arr;
+        }
+
+        function getCueBall() {
+            return balls.find(b => b.id === 0);
+        }
+
+        function isMyTurn() {
+            if (gameState.status !== 'playing') return false;
+            if (gameState.mode === 'local') return true;
+            return gameState.turn === myRole;
+        }
+
+        function getBallGroup(id) {
+            if (id >= 1 && id <= 7) return 'solids';
+            if (id >= 9 && id <= 15) return 'stripes';
+            if (id === 8) return 'eight';
+            return 'cue';
+        }
+
+        function hasRemainingGroupBalls(group) {
+            if (!group) return true;
+            return balls.some(b => !b.pocketed && getBallGroup(b.id) === group);
+        }
+
+        function isBallLegalTarget(ballId) {
+            const player = gameState[gameState.turn];
+            if (!player.group) return ballId !== 8; // Mesa aberta: qualquer bola menos a 8 (na saída/aberta)
+            const remaining = hasRemainingGroupBalls(player.group);
+            if (!remaining) return ballId === 8;
+            return getBallGroup(ballId) === player.group;
+        }
+
+        // =========================================================================
+        // 5. EFEITOS VISUAIS (PARTÍCULAS, ONDAS DE CHOQUE, TEXTOS FLUTUANTES)
+        // =========================================================================
+        function spawnParticles(x, y, color, count = 10, speedScale = 1, size = 2.5) {
+            for (let i = 0; i < count; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                const spd = (0.8 + Math.random() * 2.8) * speedScale;
+                particles.push({
+                    x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+                    color, life: 1, decay: 0.025 + Math.random() * 0.03, size: size * (0.6 + Math.random() * 0.7)
+                });
+            }
+        }
+
+        function spawnShockwave(x, y, maxR = 28, color = '#ffffff') {
+            shockwaves.push({ x, y, r: 4, maxR, color, alpha: 0.85 });
+        }
+
+        function spawnFloatingText(x, y, text, color = '#34d399') {
+            floatingTexts.push({ x, y, text, color, life: 1, vy: -0.9 });
+        }
+
+        // =========================================================================
+        // 6. MOTOR DE FÍSICA 2D COM SPIN E BICOS DE CAÇAPA ULTRA-JUSTOS
+        // =========================================================================
+        function executeShot(angle, power, spinX, spinY, broadcast = true) {
+            if (isSimulating || gameState.status !== 'playing') return;
+            const cue = getCueBall();
+            if (!cue || cue.pocketed) return;
+
+            const speed = Math.max(1.2, power * MAX_SHOT_SPEED);
+            cue.vx = Math.cos(angle) * speed;
+            cue.vy = Math.sin(angle) * speed;
+            cue.spinX = spinX;
+            cue.spinY = spinY;
+
+            // Poeira de giz no ponto de impacto do taco
+            spawnParticles(cue.x - Math.cos(angle) * BALL_R, cue.y - Math.sin(angle) * BALL_R, '#38bdf8', 12, 0.9, 2.2);
+            if (Math.abs(spinY) > 0.45) {
+                spawnFloatingText(cue.x, cue.y - 18, spinY > 0 ? 'PUXADA!' : 'SEGUIDA!', '#38bdf8');
+            }
+            SoundFX.playCue(power);
+
+            isSimulating = true;
+            firstHitBallId = null;
+            pocketedThisTurn = [];
+            gameState.ballInHand = false;
+            aimLocked = false;
+            updateLockAimUI();
+
+            if (broadcast && gameState.mode === 'online' && currentRoomId && onlineEnabled && currentUser) {
+                const shotData = {
+                    angle, power, spinX, spinY,
+                    cueX: cue.x, cueY: cue.y,
+                    by: myRole,
+                    ts: Date.now()
+                };
+                lastShotTimestamp = shotData.ts;
+                updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomId), {
+                    lastShot: shotData
+                }).catch(e => console.error('Erro ao enviar tacada:', e));
+            }
+        }
+
+        function stepPhysics() {
+            if (!isSimulating) return;
+
+            const SUBSTEPS = 4;
+            let anyMoving = false;
+
+            for (let step = 0; step < SUBSTEPS; step++) {
+                // 1. Mover bolas e checar caçapas / bicos / tabelas
+                for (let b of balls) {
+                    if (b.pocketed) continue;
+
+                    b.x += b.vx / SUBSTEPS;
+                    b.y += b.vy / SUBSTEPS;
+
+                    const spd = Math.hypot(b.vx, b.vy);
+                    if (spd > 0.01) {
+                        b.rotX += (b.vx / SUBSTEPS) / BALL_R;
+                        b.rotY += (b.vy / SUBSTEPS) / BALL_R;
+                    }
+
+                    // Rastro luminoso em alta velocidade
+                    if (step === 0 && spd > 6.5) {
+                        b.trail.push({ x: b.x, y: b.y, alpha: 0.45 });
+                        if (b.trail.length > 9) b.trail.shift();
+                    } else if (step === 0 && b.trail.length > 0) {
+                        b.trail.shift();
+                    }
+
+                    // Checar queda nas 6 caçapas ultra-justas
+                    let fell = false;
+                    for (let p of POCKETS) {
+                        const dist = Math.hypot(b.x - p.x, b.y - p.y);
+                        // Exige entrada limpa dentro do raio compacto da caçapa
+                        if (dist < p.r - 0.5) {
+                            b.pocketed = true;
+                            b.vx = 0; b.vy = 0; b.trail = [];
+                            pocketedThisTurn.push(b.id);
+                            p.pulse = 1; // Vibra a rede da caçapa
+                            SoundFX.playPocket();
+
+                            pocketingAnims.push({ id: b.id, x: b.x, y: b.y, px: p.x, py: p.y, scale: 1 });
+                            const pColor = b.id === 0 ? '#ef4444' : (b.id === 8 ? '#fbbf24' : BALL_COLORS[b.id]);
+                            spawnParticles(p.x, p.y, pColor, 18, 1.2, 3.2);
+                            spawnShockwave(p.x, p.y, 30, pColor);
+
+                            if (b.id === 0) {
+                                SoundFX.playFoul();
+                                spawnFloatingText(p.x, p.y, 'FALTA!', '#ef4444');
+                            } else if (b.id === 8) {
+                                spawnFloatingText(p.x, p.y, 'BOLA 8!', '#fbbf24');
+                            } else {
+                                spawnFloatingText(p.x, p.y, 'ENCAÇAPADA!', '#34d399');
+                            }
+                            fell = true;
+                            break;
+                        }
+                    }
+                    if (fell) continue;
+
+                    // Colisão física com os bicos (jaws) das caçapas estreitas
+                    for (let jaw of JAW_POINTS) {
+                        const jdx = b.x - jaw.x;
+                        const jdy = b.y - jaw.y;
+                        const jdist = Math.hypot(jdx, jdy);
+                        const minJDist = BALL_R + JAW_R;
+                        if (jdist > 0 && jdist < minJDist) {
+                            const jnx = jdx / jdist;
+                            const jny = jdy / jdist;
+                            b.x = jaw.x + jnx * minJDist;
+                            b.y = jaw.y + jny * minJDist;
+                            const vn = b.vx * jnx + b.vy * jny;
+                            if (vn < 0) {
+                                b.vx -= 1.8 * vn * jnx;
+                                b.vy -= 1.8 * vn * jny;
+                                SoundFX.playCushion(Math.abs(vn) / 14);
+                            }
+                        }
+                    }
+
+                    // Colisão com tabelas (abertura ultra-justa alinhada às caçapas)
+                    const minX = RAIL + BALL_R;
+                    const maxX = TABLE_W - RAIL - BALL_R;
+                    const minY = RAIL + BALL_R;
+                    const maxY = TABLE_H - RAIL - BALL_R;
+                    const inCornerMouthY = (b.y < RAIL + CORNER_GAP || b.y > TABLE_H - RAIL - CORNER_GAP);
+                    const inCornerMouthX = (b.x < RAIL + CORNER_GAP || b.x > TABLE_W - RAIL - CORNER_GAP);
+                    const inSideMouthX = Math.abs(b.x - TABLE_W / 2) < SIDE_GAP;
+
+                    if (b.x < minX && !inCornerMouthY) {
+                        b.x = minX;
+                        const imp = Math.abs(b.vx);
+                        b.vx = imp * 0.85;
+                        if (b.id === 0 && b.spinX) { b.vy -= b.spinX * imp * 0.34; b.spinX *= 0.45; }
+                        if (imp > 4) spawnParticles(minX - BALL_R, b.y, '#fde68a', 5, 0.7, 2);
+                        SoundFX.playCushion(imp / 15);
+                    } else if (b.x > maxX && !inCornerMouthY) {
+                        b.x = maxX;
+                        const imp = Math.abs(b.vx);
+                        b.vx = -imp * 0.85;
+                        if (b.id === 0 && b.spinX) { b.vy += b.spinX * imp * 0.34; b.spinX *= 0.45; }
+                        if (imp > 4) spawnParticles(maxX + BALL_R, b.y, '#fde68a', 5, 0.7, 2);
+                        SoundFX.playCushion(imp / 15);
+                    }
+
+                    if (b.y < minY && !inCornerMouthX && !inSideMouthX) {
+                        b.y = minY;
+                        const imp = Math.abs(b.vy);
+                        b.vy = imp * 0.85;
+                        if (b.id === 0 && b.spinX) { b.vx += b.spinX * imp * 0.34; b.spinX *= 0.45; }
+                        if (imp > 4) spawnParticles(b.x, minY - BALL_R, '#fde68a', 5, 0.7, 2);
+                        SoundFX.playCushion(imp / 15);
+                    } else if (b.y > maxY && !inCornerMouthX && !inSideMouthX) {
+                        b.y = maxY;
+                        const imp = Math.abs(b.vy);
+                        b.vy = -imp * 0.85;
+                        if (b.id === 0 && b.spinX) { b.vx -= b.spinX * imp * 0.34; b.spinX *= 0.45; }
+                        if (imp > 4) spawnParticles(b.x, maxY + BALL_R, '#fde68a', 5, 0.7, 2);
+                        SoundFX.playCushion(imp / 15);
+                    }
+                }
+
+                // 2. Colisões elásticas entre bolas
+                for (let i = 0; i < balls.length; i++) {
+                    const b1 = balls[i];
+                    if (b1.pocketed) continue;
+                    for (let j = i + 1; j < balls.length; j++) {
+                        const b2 = balls[j];
+                        if (b2.pocketed) continue;
+
+                        const dx = b2.x - b1.x;
+                        const dy = b2.y - b1.y;
+                        const dist = Math.hypot(dx, dy);
+                        const minDist = BALL_R * 2;
+
+                        if (dist > 0 && dist < minDist) {
+                            // Registrar primeira bola atingida pela branca
+                            if (firstHitBallId === null) {
+                                if (b1.id === 0) firstHitBallId = b2.id;
+                                else if (b2.id === 0) firstHitBallId = b1.id;
+                            }
+
+                            const nx = dx / dist;
+                            const ny = dy / dist;
+                            const overlap = (minDist - dist) / 2;
+                            b1.x -= nx * overlap; b1.y -= ny * overlap;
+                            b2.x += nx * overlap; b2.y += ny * overlap;
+
+                            const rvx = b1.vx - b2.vx;
+                            const rvy = b1.vy - b2.vy;
+                            const velAlongNormal = rvx * nx + rvy * ny;
+
+                            if (velAlongNormal > 0) {
+                                const restitution = 0.96;
+                                const imp = velAlongNormal * restitution;
+                                b1.vx -= imp * nx; b1.vy -= imp * ny;
+                                b2.vx += imp * nx; b2.vy += imp * ny;
+
+                                // Aplicar Topspin / Backspin da bola branca após o impacto
+                                if (b1.id === 0 && Math.abs(b1.spinY) > 0.05) {
+                                    b1.vx -= nx * b1.spinY * imp * 0.48;
+                                    b1.vy -= ny * b1.spinY * imp * 0.48;
+                                    b1.spinY *= 0.25;
+                                } else if (b2.id === 0 && Math.abs(b2.spinY) > 0.05) {
+                                    b2.vx += nx * b2.spinY * imp * 0.48;
+                                    b2.vy += ny * b2.spinY * imp * 0.48;
+                                    b2.spinY *= 0.25;
+                                }
+
+                                if (imp > 4.5) {
+                                    const mx = (b1.x + b2.x) / 2;
+                                    const my = (b1.y + b2.y) / 2;
+                                    spawnParticles(mx, my, '#fef08a', 7, 0.9, 2);
+                                    if (imp > 9) spawnShockwave(mx, my, 22, '#fde047');
+                                }
+                                SoundFX.playBallHit(imp / 16);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Atrito por frame
+            for (let b of balls) {
+                if (b.pocketed) continue;
+                b.vx *= FRICTION;
+                b.vy *= FRICTION;
+                if (Math.hypot(b.vx, b.vy) < MIN_SPEED) {
+                    b.vx = 0; b.vy = 0;
+                    b.spinX = 0; b.spinY = 0;
+                } else {
+                    anyMoving = true;
+                }
+            }
+
+            if (!anyMoving) {
+                isSimulating = false;
+                evaluateTurnRules();
+            }
+        }
+
+        // =========================================================================
+        // 7. REGRAS OFICIAIS DA BOLA 8 & SINCRONIZAÇÃO DE TURNO
+        // =========================================================================
+        function evaluateTurnRules() {
+            const currentTurn = gameState.turn;
+            const otherTurn = currentTurn === 'p1' ? 'p2' : 'p1';
+            const currPlayer = gameState[currentTurn];
+            const otherPlayer = gameState[otherTurn];
+
+            const cuePocketed = pocketedThisTurn.includes(0);
+            const eightPocketed = pocketedThisTurn.includes(8);
+            const objectPocketed = pocketedThisTurn.filter(id => id !== 0 && id !== 8);
+
+            // 1. Bola 8 encaçapada
+            if (eightPocketed) {
+                const hadOwnBallsLeft = currPlayer.group ? hasRemainingGroupBalls(currPlayer.group) : true;
+                if (cuePocketed || hadOwnBallsLeft || gameState.isBreak) {
+                    finishMatch(otherTurn, currentTurn, `${currPlayer.name} encaçapou a Bola 8 irregularmente!`);
+                } else {
+                    finishMatch(currentTurn, otherTurn, `${currPlayer.name} encaçapou a Bola 8 e venceu!`);
+                }
+                return;
+            }
+
+            // 2. Verificar faltas
+            let foul = false;
+            let foulReason = '';
+            if (cuePocketed) {
+                foul = true;
+                foulReason = 'Falta! Bola branca na caçapa.';
+            } else if (firstHitBallId === null) {
+                foul = true;
+                foulReason = 'Falta! Nenhuma bola foi atingida.';
+            } else if (!gameState.isBreak && !isBallLegalTarget(firstHitBallId)) {
+                foul = true;
+                foulReason = 'Falta! Atingiu bola do adversário primeiro.';
+            }
+
+            // 3. Definir grupos (Lisas vs Listradas) se a mesa estiver aberta
+            let scoredOwn = false;
+            if (!foul && objectPocketed.length > 0) {
+                if (!currPlayer.group && !gameState.isBreak) {
+                    const firstGroup = getBallGroup(objectPocketed[0]);
+                    currPlayer.group = firstGroup;
+                    otherPlayer.group = firstGroup === 'solids' ? 'stripes' : 'solids';
+                    scoredOwn = true;
+                    showToast(`${currPlayer.name} ficou com as ${firstGroup === 'solids' ? 'Lisas (1-7)' : 'Listradas (9-15)'}!`, 'success');
+                } else if (!currPlayer.group && gameState.isBreak) {
+                    scoredOwn = true; // Continua jogando na saída se encaçapar
+                } else {
+                    scoredOwn = objectPocketed.some(id => getBallGroup(id) === currPlayer.group);
+                }
+            }
+
+            gameState.isBreak = false;
+
+            // 4. Reposicionar branca se caiu
+            if (cuePocketed) {
+                const cue = getCueBall();
+                cue.pocketed = false;
+                cue.x = TABLE_W * 0.26;
+                cue.y = TABLE_H / 2;
+                cue.vx = 0; cue.vy = 0;
+            }
+
+            if (foul) {
+                gameState.turn = otherTurn;
+                gameState.ballInHand = true;
+                showToast(`${foulReason} Bola na mão para ${otherPlayer.name}!`, 'warn');
+            } else if (!scoredOwn) {
+                gameState.turn = otherTurn;
+                gameState.ballInHand = false;
+            } else {
+                gameState.ballInHand = false;
+            }
+
+            updateHUD();
+            syncStateToFirebase();
+        }
+
+        async function finishMatch(winnerKey, loserKey, reason) {
+            gameState.status = 'finished';
+            gameState.winner = gameState[winnerKey].name;
+            gameState.loser = gameState[loserKey].name;
+            gameState.reason = reason;
+
+            updateHUD();
+            showGameOverModal();
+
+            // Salvar no histórico (apenas 1 vez: p1 no online ou qualquer um no local)
+            const shouldSave = gameState.mode === 'local' || myRole === 'p1';
+            if (shouldSave) {
+                const record = {
+                    winner: gameState.winner,
+                    loser: gameState.loser,
+                    reason: reason,
+                    mode: gameState.mode,
+                    createdAt: Date.now()
+                };
+                localHistoryCache.unshift(record);
+                if (onlineEnabled && currentUser) {
+                    try {
+                        await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'history'), record);
+                    } catch (e) { console.error('Erro ao salvar histórico:', e); }
+                }
+            }
+            syncStateToFirebase();
+        }
+
+        function syncStateToFirebase() {
+            if (gameState.mode !== 'online' || !currentRoomId || !onlineEnabled || !currentUser) return;
+            // Apenas o jogador que acabou de jogar (ou p1) sincroniza o estado consolidado
+            const serializedBalls = balls.map(b => ({
+                id: b.id, x: Math.round(b.x * 100) / 100, y: Math.round(b.y * 100) / 100, pocketed: b.pocketed
+            }));
+            updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomId), {
+                status: gameState.status,
+                turn: gameState.turn,
+                ballInHand: gameState.ballInHand,
+                isBreak: gameState.isBreak,
+                p1Group: gameState.p1.group,
+                p2Group: gameState.p2.group,
+                winner: gameState.winner,
+                loser: gameState.loser,
+                reason: gameState.reason,
+                balls: serializedBalls
+            }).catch(e => console.error('Erro ao sincronizar sala:', e));
+        }
+
+        // =========================================================================
+        // 8. RENDERIZAÇÃO DA MESA, CAÇAPAS HIPERDETALHADAS E MIRA PROFISSIONAL
+        // =========================================================================
+        function drawCushionPoly(pts) {
+            ctx.beginPath();
+            ctx.moveTo(pts[0][0], pts[0][1]);
+            for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(0,0,0,0.38)';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+        }
+
+        function drawTable() {
+            const theme = FELT_THEMES[feltThemeIdx];
+
+            // 1. Borda de Madeira Nobre (Mogno)
+            const woodGrad = ctx.createLinearGradient(0, 0, TABLE_W, TABLE_H);
+            woodGrad.addColorStop(0, '#5c2d16');
+            woodGrad.addColorStop(0.5, '#3b1a0a');
+            woodGrad.addColorStop(1, '#522611');
+            ctx.fillStyle = woodGrad;
+            ctx.fillRect(0, 0, TABLE_W, TABLE_H);
+
+            // Friso interno dourado sutil na madeira
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.25)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(10, 10, TABLE_W - 20, TABLE_H - 20);
+
+            // 2. Feltro com iluminação central
+            const feltGrad = ctx.createRadialGradient(TABLE_W / 2, TABLE_H / 2, 40, TABLE_W / 2, TABLE_H / 2, TABLE_W * 0.62);
+            feltGrad.addColorStop(0, theme.inner);
+            feltGrad.addColorStop(1, theme.outer);
+            ctx.fillStyle = feltGrad;
+            ctx.fillRect(RAIL, RAIL, TABLE_W - RAIL * 2, TABLE_H - RAIL * 2);
+
+            // Linha de saída (baulk line) e marca central
+            ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(TABLE_W * 0.26, RAIL + 10);
+            ctx.lineTo(TABLE_W * 0.26, TABLE_H - RAIL - 10);
+            ctx.stroke();
+
+            ctx.fillStyle = 'rgba(255,255,255,0.22)';
+            ctx.beginPath();
+            ctx.arc(TABLE_W * 0.72, TABLE_H / 2, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 3. Tabelas de Borracha (Cushions) chanfradas para as caçapas ultra-justas
+            ctx.fillStyle = theme.cushion;
+            const cThick = 11;
+            const cg = CORNER_GAP;
+            const sg = SIDE_GAP;
+
+            // Superior Esq & Dir
+            drawCushionPoly([[RAIL + cg, RAIL], [TABLE_W / 2 - sg, RAIL], [TABLE_W / 2 - sg - 4.5, RAIL + cThick], [RAIL + cg + 6, RAIL + cThick]]);
+            drawCushionPoly([[TABLE_W / 2 + sg, RAIL], [TABLE_W - RAIL - cg, RAIL], [TABLE_W - RAIL - cg - 6, RAIL + cThick], [TABLE_W / 2 + sg + 4.5, RAIL + cThick]]);
+            // Inferior Esq & Dir
+            drawCushionPoly([[RAIL + cg, TABLE_H - RAIL], [TABLE_W / 2 - sg, TABLE_H - RAIL], [TABLE_W / 2 - sg - 4.5, TABLE_H - RAIL - cThick], [RAIL + cg + 6, TABLE_H - RAIL - cThick]]);
+            drawCushionPoly([[TABLE_W / 2 + sg, TABLE_H - RAIL], [TABLE_W - RAIL - cg, TABLE_H - RAIL], [TABLE_W - RAIL - cg - 6, TABLE_H - RAIL - cThick], [TABLE_W / 2 + sg + 4.5, TABLE_H - RAIL - cThick]]);
+            // Esquerda & Direita
+            drawCushionPoly([[RAIL, RAIL + cg], [RAIL, TABLE_H - RAIL - cg], [RAIL + cThick, TABLE_H - RAIL - cg - 6], [RAIL + cThick, RAIL + cg + 6]]);
+            drawCushionPoly([[TABLE_W - RAIL, RAIL + cg], [TABLE_W - RAIL, TABLE_H - RAIL - cg], [TABLE_W - RAIL - cThick, TABLE_H - RAIL - cg - 6], [TABLE_W - RAIL - cThick, RAIL + cg + 6]]);
+
+            // 4. Marcadores de Diamante (Diamond Sights) na borda de madeira
+            const drawDiamond = (x, y) => {
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.fillStyle = '#fde68a';
+                ctx.beginPath();
+                ctx.moveTo(0, -4.5); ctx.lineTo(3.5, 0); ctx.lineTo(0, 4.5); ctx.lineTo(-3.5, 0);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            };
+            const playW = TABLE_W - RAIL * 2;
+            const playH = TABLE_H - RAIL * 2;
+            for (let i = 1; i <= 7; i++) {
+                if (i === 4) continue;
+                const dx = RAIL + (playW * i) / 8;
+                drawDiamond(dx, RAIL / 2);
+                drawDiamond(dx, TABLE_H - RAIL / 2);
+            }
+            for (let i = 1; i <= 3; i++) {
+                const dy = RAIL + (playH * i) / 4;
+                drawDiamond(RAIL / 2, dy);
+                drawDiamond(TABLE_W - RAIL / 2, dy);
+            }
+
+            // 5. Caçapas Hiperdetalhadas Ultra-Justas
+            drawDetailedPockets();
+        }
+
+        function drawDetailedPockets() {
+            const now = performance.now() * 0.006;
+
+            for (let p of POCKETS) {
+                const pr = p.r; // 16.5px (canto) ou 15.8px (meio)
+                if (p.pulse > 0) p.pulse = Math.max(0, p.pulse - 0.035);
+                const vib = p.pulse > 0 ? Math.sin(p.pulse * 26) * p.pulse * 2.0 : 0;
+
+                ctx.save();
+                ctx.translate(p.x, p.y);
+
+                // A. Aro de Latão/Ouro Escovado proporcional ao raio ultra-justo
+                const brassGrad = ctx.createLinearGradient(-pr - 6, -pr - 6, pr + 6, pr + 6);
+                brassGrad.addColorStop(0, '#fef08a');
+                brassGrad.addColorStop(0.35, '#d97706');
+                brassGrad.addColorStop(0.7, '#92400e');
+                brassGrad.addColorStop(1, '#f59e0b');
+
+                ctx.fillStyle = brassGrad;
+                ctx.beginPath();
+                ctx.arc(0, 0, pr + 5.8, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Rebites metálicos proporcionais
+                const rivetAngles = p.type === 'corner' ? [0.6, 2.5, 3.8, 5.4] : [0, Math.PI];
+                rivetAngles.forEach(a => {
+                    const rx = Math.cos(a) * (pr + 3.5);
+                    const ry = Math.sin(a) * (pr + 3.5);
+                    ctx.fillStyle = '#451a03';
+                    ctx.beginPath(); ctx.arc(rx, ry, 1.5, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = '#fde68a';
+                    ctx.beginPath(); ctx.arc(rx - 0.4, ry - 0.4, 0.65, 0, Math.PI * 2); ctx.fill();
+                });
+
+                // B. Revestimento de Couro Costurado
+                ctx.fillStyle = '#29150c';
+                ctx.beginPath();
+                ctx.arc(0, 0, pr + 2.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = 'rgba(217, 119, 6, 0.48)';
+                ctx.lineWidth = 0.9;
+                ctx.setLineDash([1.8, 2.6]);
+                ctx.beginPath();
+                ctx.arc(0, 0, pr + 1.0, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // C. Profundidade 3D da Caçapa
+                const holeGrad = ctx.createRadialGradient(0, 0, 1.2, 0, 0, pr);
+                holeGrad.addColorStop(0, '#020408');
+                holeGrad.addColorStop(0.75, '#090d16');
+                holeGrad.addColorStop(1, '#1e1b18');
+                ctx.fillStyle = holeGrad;
+                ctx.beginPath();
+                ctx.arc(0, 0, pr, 0, Math.PI * 2);
+                ctx.fill();
+
+                // D. Rede Trançada Interna (com vibração ao encaçapar)
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(0, 0, pr - 1.2, 0, Math.PI * 2);
+                ctx.clip();
+
+                ctx.strokeStyle = p.pulse > 0
+                    ? `rgba(251, 191, 36, ${0.25 + p.pulse * 0.5})`
+                    : 'rgba(148, 163, 184, 0.18)';
+                ctx.lineWidth = 0.85;
+                const step = 4.8;
+                for (let d = -pr * 2; d <= pr * 2; d += step) {
+                    ctx.beginPath();
+                    ctx.moveTo(d + vib, -pr);
+                    ctx.lineTo(d + pr + vib, pr);
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.moveTo(d - vib, -pr);
+                    ctx.lineTo(d - pr - vib, pr);
+                    ctx.stroke();
+                }
+                ctx.restore();
+
+                // E. Brilho suave quando a mira alinha uma encaçapada limpa
+                if (targetedPocketId === p.id && isMyTurn() && !isSimulating && !gameState.ballInHand) {
+                    const glowAlpha = 0.55 + Math.sin(now * 2) * 0.25;
+                    ctx.strokeStyle = `rgba(52, 211, 153, ${glowAlpha})`;
+                    ctx.lineWidth = 2.8;
+                    ctx.shadowColor = '#10b981';
+                    ctx.shadowBlur = 12;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, pr + 2.6, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.shadowBlur = 0;
+                }
+
+                ctx.restore();
+            }
+        }
+
+        function drawBall(b, scale = 1) {
+            const r = BALL_R * scale;
+            const color = BALL_COLORS[b.id] || '#fff';
+            const isStripe = b.id >= 9 && b.id <= 15;
+
+            // Rastro luminoso
+            if (b.trail && b.trail.length > 1) {
+                for (let i = 0; i < b.trail.length; i++) {
+                    const t = b.trail[i];
+                    const frac = (i + 1) / b.trail.length;
+                    ctx.fillStyle = b.id === 0
+                        ? `rgba(255,255,255,${frac * 0.22})`
+                        : `rgba(250,204,21,${frac * 0.16})`;
+                    ctx.beginPath();
+                    ctx.arc(t.x, t.y, r * frac * 0.85, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            ctx.save();
+            ctx.translate(b.x, b.y);
+
+            // Sombra
+            ctx.fillStyle = 'rgba(0,0,0,0.42)';
+            ctx.beginPath();
+            ctx.arc(2.5 * scale, 3.5 * scale, r, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Corpo da bola
+            ctx.beginPath();
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.clip();
+
+            ctx.fillStyle = isStripe ? '#f8fafc' : color;
+            ctx.fillRect(-r, -r, r * 2, r * 2);
+
+            // Faixa das listradas com rotação simulada
+            if (isStripe) {
+                ctx.save();
+                ctx.rotate((b.rotX || 0) * 0.45);
+                ctx.fillStyle = color;
+                ctx.fillRect(-r, -r * 0.52, r * 2, r * 1.04);
+                ctx.restore();
+            }
+
+            // Círculo do número (com leve deslocamento de rotação 3D)
+            if (b.id > 0) {
+                const offX = Math.sin(b.rotX || 0) * r * 0.22;
+                const offY = Math.sin(b.rotY || 0) * r * 0.22;
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(offX, offY, r * 0.44, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#0f172a';
+                ctx.font = `800 ${Math.max(7, Math.round(9.5 * scale))}px Inter, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(String(b.id), offX, offY + 0.5);
+            } else {
+                // Ponto vermelho de rotação na bola branca
+                const dotX = Math.sin(b.rotX || 0) * r * 0.45;
+                const dotY = Math.sin(b.rotY || 0) * r * 0.45;
+                ctx.fillStyle = 'rgba(239, 68, 68, 0.55)';
+                ctx.beginPath();
+                ctx.arc(dotX, dotY, 2.2 * scale, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Brilho especular 3D
+            const grad = ctx.createRadialGradient(-r * 0.35, -r * 0.35, r * 0.08, 0, 0, r);
+            grad.addColorStop(0, 'rgba(255,255,255,0.65)');
+            grad.addColorStop(0.35, 'rgba(255,255,255,0.08)');
+            grad.addColorStop(0.75, 'rgba(0,0,0,0.08)');
+            grad.addColorStop(1, 'rgba(0,0,0,0.42)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(-r, -r, r * 2, r * 2);
+
+            ctx.restore();
+        }
+
+        // Raycast contra tabelas para previsão de mira
+        function raycastRail(ox, oy, dx, dy) {
+            const minX = RAIL + BALL_R;
+            const maxX = TABLE_W - RAIL - BALL_R;
+            const minY = RAIL + BALL_R;
+            const maxY = TABLE_H - RAIL - BALL_R;
+            let bestT = Infinity;
+            let hitAxis = 'x';
+
+            if (dx < -1e-6) { const t = (minX - ox) / dx; if (t > 0 && t < bestT) { bestT = t; hitAxis = 'x'; } }
+            if (dx > 1e-6)  { const t = (maxX - ox) / dx; if (t > 0 && t < bestT) { bestT = t; hitAxis = 'x'; } }
+            if (dy < -1e-6) { const t = (minY - oy) / dy; if (t > 0 && t < bestT) { bestT = t; hitAxis = 'y'; } }
+            if (dy > 1e-6)  { const t = (maxY - oy) / dy; if (t > 0 && t < bestT) { bestT = t; hitAxis = 'y'; } }
+
+            return { t: bestT, x: ox + dx * bestT, y: oy + dy * bestT, axis: hitAxis };
+        }
+
+        function drawProAimAndCue() {
+            targetedPocketId = -1;
+            if (!isMyTurn() || isSimulating) return;
+            const cue = getCueBall();
+            if (!cue || cue.pocketed) return;
+
+            // Modo Bola na Mão: destaque pulsante ao redor da branca
+            if (gameState.ballInHand) {
+                const pulse = 0.5 + Math.sin(performance.now() * 0.008) * 0.35;
+                ctx.save();
+                ctx.strokeStyle = `rgba(56, 189, 248, ${pulse})`;
+                ctx.lineWidth = 3;
+                ctx.setLineDash([5, 4]);
+                ctx.beginPath();
+                ctx.arc(cue.x, cue.y, BALL_R + 7, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+                return;
+            }
+
+            const dx = Math.cos(aimAngle);
+            const dy = Math.sin(aimAngle);
+
+            // 1. Encontrar primeira colisão com bola ou tabela
+            let bestT = Infinity;
+            let hitBall = null;
+            const railHit = raycastRail(cue.x, cue.y, dx, dy);
+            bestT = railHit.t;
+
+            for (let b of balls) {
+                if (b.id === 0 || b.pocketed) continue;
+                const ocx = b.x - cue.x;
+                const ocy = b.y - cue.y;
+                const proj = ocx * dx + ocy * dy;
+                if (proj <= 0) continue;
+                const perpSq = (ocx * ocx + ocy * ocy) - proj * proj;
+                const minDist = BALL_R * 2;
+                if (perpSq < minDist * minDist) {
+                    const thc = Math.sqrt(minDist * minDist - perpSq);
+                    const t = proj - thc;
+                    if (t > 0 && t < bestT) {
+                        bestT = t;
+                        hitBall = b;
+                    }
+                }
+            }
+
+            const gx = cue.x + dx * bestT;
+            const gy = cue.y + dy * bestT;
+            const isLegal = hitBall ? isBallLegalTarget(hitBall.id) : true;
+
+            ctx.save();
+
+            // Linha guia principal
+            ctx.strokeStyle = isLegal ? 'rgba(255, 255, 255, 0.88)' : 'rgba(239, 68, 68, 0.85)';
+            ctx.lineWidth = 1.8;
+            ctx.setLineDash([6, 5]);
+            ctx.beginPath();
+            ctx.moveTo(cue.x, cue.y);
+            ctx.lineTo(gx, gy);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Ghost Ball com retículo interno
+            ctx.strokeStyle = isLegal ? 'rgba(255, 255, 255, 0.78)' : 'rgba(239, 68, 68, 0.9)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(gx, gy, BALL_R, 0, Math.PI * 2);
+            ctx.stroke();
+
+            if (!isLegal && hitBall) {
+                // Alerta vermelho "X" em bola ilegal
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = 2.6;
+                ctx.beginPath();
+                ctx.moveTo(gx - 6, gy - 6); ctx.lineTo(gx + 6, gy + 6);
+                ctx.moveTo(gx + 6, gy - 6); ctx.lineTo(gx - 6, gy + 6);
+                ctx.stroke();
+            } else {
+                // Retículo central na Ghost Ball
+                ctx.fillStyle = '#34d399';
+                ctx.beginPath();
+                ctx.arc(gx, gy, 2.2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            if (hitBall) {
+                // Trajetória estendida da bola alvo
+                const nx = (hitBall.x - gx) / (BALL_R * 2);
+                const ny = (hitBall.y - gy) / (BALL_R * 2);
+                const objRail = raycastRail(hitBall.x, hitBall.y, nx, ny);
+                const targetLen = Math.min(objRail.t, 260);
+
+                ctx.strokeStyle = isLegal ? 'rgba(52, 211, 153, 0.9)' : 'rgba(239, 68, 68, 0.65)';
+                ctx.lineWidth = 2.2;
+                ctx.beginPath();
+                ctx.moveTo(hitBall.x, hitBall.y);
+                ctx.lineTo(hitBall.x + nx * targetLen, hitBall.y + ny * targetLen);
+                ctx.stroke();
+
+                // Checar se aponta para alguma caçapa ultra-justa
+                if (isLegal) {
+                    for (let p of POCKETS) {
+                        const px = p.x - hitBall.x;
+                        const py = p.y - hitBall.y;
+                        const projP = px * nx + py * ny;
+                        if (projP > 0 && projP <= objRail.t + 25) {
+                            const perpDist = Math.abs(px * ny - py * nx);
+                            if (perpDist < p.r * 0.78) {
+                                targetedPocketId = p.id;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                // Linha de deflexão dinâmica da bola branca (reage ao Topspin / Backspin)
+                const dot = dx * nx + dy * ny;
+                let tx = dx - dot * nx;
+                let ty = dy - dot * ny;
+                // Influência do spinY (backspin puxa para trás, topspin segue para frente)
+                tx -= nx * cueSpinY * 0.55;
+                ty -= ny * cueSpinY * 0.55;
+                const tLen = Math.hypot(tx, ty);
+                if (tLen > 0.05) {
+                    tx /= tLen; ty /= tLen;
+                    ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+                    ctx.lineWidth = 1.6;
+                    ctx.setLineDash([4, 4]);
+                    ctx.beginPath();
+                    ctx.moveTo(gx, gy);
+                    ctx.lineTo(gx + tx * 85, gy + ty * 85);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+            } else {
+                // Previsão de rebote na tabela com Sidespin
+                let rdx = railHit.axis === 'x' ? -dx : dx;
+                let rdy = railHit.axis === 'y' ? -dy : dy;
+                if (railHit.axis === 'x') rdy += cueSpinX * 0.35 * (dx > 0 ? 1 : -1);
+                else rdx += cueSpinX * 0.35 * (dy < 0 ? 1 : -1);
+                const rLen = Math.hypot(rdx, rdy) || 1;
+                rdx /= rLen; rdy /= rLen;
+
+                ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+                ctx.lineWidth = 1.6;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.moveTo(gx, gy);
+                ctx.lineTo(gx + rdx * 110, gy + rdy * 110);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // 2. Desenhar o Taco (recua conforme dragPower)
+            const pullback = 18 + dragPower * 85;
+            const cueLen = 230;
+            const startX = cue.x - dx * pullback;
+            const startY = cue.y - dy * pullback;
+            const endX = cue.x - dx * (pullback + cueLen);
+            const endY = cue.y - dy * (pullback + cueLen);
+
+            // Sombra do taco
+            ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+            ctx.lineWidth = 8;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(startX + 4, startY + 6);
+            ctx.lineTo(endX + 4, endY + 6);
+            ctx.stroke();
+
+            // Corpo do taco com gradiente
+            const cueGrad = ctx.createLinearGradient(startX, startY, endX, endY);
+            cueGrad.addColorStop(0, '#38bdf8');     // Ponta com giz azul
+            cueGrad.addColorStop(0.03, '#f8fafc');  // Virola branca
+            cueGrad.addColorStop(0.06, '#fde68a');  // Madeira clara
+            cueGrad.addColorStop(0.55, '#b45309');  // Madeira média
+            cueGrad.addColorStop(1, '#1e1b4b');     // Cabo escuro
+
+            ctx.strokeStyle = cueGrad;
+            ctx.lineWidth = 6.5;
+            ctx.beginPath();
+            ctx.moveTo(startX, startY);
+            ctx.lineTo(endX, endY);
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        function drawEffects() {
+            // Animação de bolas caindo na caçapa
+            for (let i = pocketingAnims.length - 1; i >= 0; i--) {
+                const a = pocketingAnims[i];
+                a.x += (a.px - a.x) * 0.25;
+                a.y += (a.py - a.y) * 0.25;
+                a.scale -= 0.08;
+                if (a.scale <= 0.1) {
+                    pocketingAnims.splice(i, 1);
+                } else {
+                    drawBall({ id: a.id, x: a.x, y: a.y, rotX: 0, rotY: 0, trail: [] }, a.scale);
+                }
+            }
+
+            // Ondas de choque
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                const sw = shockwaves[i];
+                sw.r += 2.2;
+                sw.alpha -= 0.055;
+                if (sw.alpha <= 0) {
+                    shockwaves.splice(i, 1);
+                } else {
+                    ctx.save();
+                    ctx.strokeStyle = sw.color;
+                    ctx.globalAlpha = sw.alpha;
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+
+            // Partículas
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const pt = particles[i];
+                pt.x += pt.vx; pt.y += pt.vy;
+                pt.vx *= 0.94; pt.vy *= 0.94;
+                pt.life -= pt.decay;
+                if (pt.life <= 0) {
+                    particles.splice(i, 1);
+                } else {
+                    ctx.save();
+                    ctx.globalAlpha = pt.life;
+                    ctx.fillStyle = pt.color;
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+            }
+
+            // Textos flutuantes
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y += ft.vy;
+                ft.life -= 0.018;
+                if (ft.life <= 0) {
+                    floatingTexts.splice(i, 1);
+                } else {
+                    ctx.save();
+                    ctx.globalAlpha = ft.life;
+                    ctx.font = '900 15px Inter, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = '#000';
+                    ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+                    ctx.fillStyle = ft.color;
+                    ctx.fillText(ft.text, ft.x, ft.y);
+                    ctx.restore();
+                }
+            }
+        }
+
+        function gameLoop() {
+            stepPhysics();
+            ctx.clearRect(0, 0, TABLE_W, TABLE_H);
+            drawTable();
+            for (let b of balls) {
+                if (!b.pocketed) drawBall(b);
+            }
+            drawEffects();
+            drawProAimAndCue();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // =========================================================================
+        // 9. INTERAÇÕES DE MIRA, BOLA NA MÃO, BARRA DE FORÇA E SPIN
+        // =========================================================================
+        function getCanvasCoords(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: ((clientX - rect.left) / rect.width) * TABLE_W,
+                y: ((clientY - rect.top) / rect.height) * TABLE_H
+            };
+        }
+
+        function isValidCuePlacement(x, y) {
+            if (x < RAIL + BALL_R + 2 || x > TABLE_W - RAIL - BALL_R - 2) return false;
+            if (y < RAIL + BALL_R + 2 || y > TABLE_H - RAIL - BALL_R - 2) return false;
+            for (let b of balls) {
+                if (b.id === 0 || b.pocketed) continue;
+                if (Math.hypot(b.x - x, b.y - y) < BALL_R * 2 + 2) return false;
+            }
+            return true;
+        }
+
+        function handleCanvasPointer(e, isDown) {
+            if (!isMyTurn() || isSimulating) return;
+            const pos = getCanvasCoords(e);
+            const cue = getCueBall();
+            if (!cue) return;
+
+            if (gameState.ballInHand) {
+                if (isDown) isDraggingCueBall = true;
+                if (isDraggingCueBall && isValidCuePlacement(pos.x, pos.y)) {
+                    cue.x = pos.x;
+                    cue.y = pos.y;
+                }
+                return;
+            }
+
+            if (!aimLocked) {
+                aimAngle = Math.atan2(pos.y - cue.y, pos.x - cue.x);
+            }
+        }
+
+        canvas.addEventListener('mousedown', e => handleCanvasPointer(e, true));
+        canvas.addEventListener('mousemove', e => {
+            if (isDraggingCueBall || (e.buttons === 1 && !aimLocked) || !aimLocked) {
+                handleCanvasPointer(e, false);
+            }
+        });
+        window.addEventListener('mouseup', () => {
+            if (isDraggingCueBall) {
+                isDraggingCueBall = false;
+                gameState.ballInHand = false;
+                updateHUD();
+                syncStateToFirebase();
+            }
+        });
+
+        canvas.addEventListener('touchstart', e => {
+            e.preventDefault();
+            handleCanvasPointer(e, true);
+        }, { passive: false });
+        canvas.addEventListener('touchmove', e => {
+            e.preventDefault();
+            handleCanvasPointer(e, false);
+        }, { passive: false });
+        canvas.addEventListener('touchend', () => {
+            if (isDraggingCueBall) {
+                isDraggingCueBall = false;
+                gameState.ballInHand = false;
+                updateHUD();
+                syncStateToFirebase();
+            }
+        });
+
+        // Ajuste fino com roda do mouse e setas do teclado
+        canvas.addEventListener('wheel', e => {
+            if (!isMyTurn() || isSimulating || gameState.ballInHand) return;
+            e.preventDefault();
+            aimAngle += (e.deltaY > 0 ? 1 : -1) * 0.008;
+        }, { passive: false });
+
+        window.addEventListener('keydown', e => {
+            if (!isMyTurn() || isSimulating || gameState.ballInHand) return;
+            if (e.key === 'ArrowLeft') aimAngle -= 0.012;
+            if (e.key === 'ArrowRight') aimAngle += 0.012;
+        });
+
+        document.getElementById('btnAimLeft').addEventListener('click', () => { aimAngle -= 0.015; });
+        document.getElementById('btnAimRight').addEventListener('click', () => { aimAngle += 0.015; });
+
+        function updateLockAimUI() {
+            document.getElementById('lockIcon').textContent = aimLocked ? '🔒' : '🔓';
+            document.getElementById('lockText').textContent = aimLocked ? 'Mira Travada' : 'Mira Livre';
+        }
+        document.getElementById('btnLockAim').addEventListener('click', () => {
+            aimLocked = !aimLocked;
+            updateLockAimUI();
+        });
+
+        // Barra de Força Interativa (arraste e solte)
+        const powerTrack = document.getElementById('powerTrack');
+        const powerFill = document.getElementById('powerFill');
+        const powerThumb = document.getElementById('powerThumb');
+        const powerPercent = document.getElementById('powerPercent');
+        const powerHint = document.getElementById('powerHint');
+
+        function updatePowerVisual(p) {
+            dragPower = Math.max(0, Math.min(1, p));
+            const pct = Math.round(dragPower * 100);
+            powerFill.style.width = `${pct}%`;
+            powerThumb.style.left = `${pct}%`;
+            powerPercent.textContent = `${pct}%`;
+            powerHint.textContent = pct < 5 ? 'SOLTE AQUI PARA CANCELAR' : `SOLTE PARA DAR TACADA (${pct}%)`;
+        }
+
+        function getPowerFromEvent(e) {
+            const rect = powerTrack.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            return (clientX - rect.left) / rect.width;
+        }
+
+        powerTrack.addEventListener('mousedown', e => {
+            if (!isMyTurn() || isSimulating || gameState.ballInHand) return;
+            isDraggingPower = true;
+            updatePowerVisual(getPowerFromEvent(e));
+        });
+        window.addEventListener('mousemove', e => {
+            if (!isDraggingPower) return;
+            updatePowerVisual(getPowerFromEvent(e));
+        });
+        window.addEventListener('mouseup', () => {
+            if (!isDraggingPower) return;
+            isDraggingPower = false;
+            const p = dragPower;
+            updatePowerVisual(0);
+            powerHint.textContent = 'ARRASTE PARA A DIREITA ➔';
+            if (p >= 0.05) executeShot(aimAngle, p, cueSpinX, cueSpinY, true);
+        });
+
+        powerTrack.addEventListener('touchstart', e => {
+            if (!isMyTurn() || isSimulating || gameState.ballInHand) return;
+            e.preventDefault();
+            isDraggingPower = true;
+            updatePowerVisual(getPowerFromEvent(e));
+        }, { passive: false });
+        window.addEventListener('touchmove', e => {
+            if (!isDraggingPower) return;
+            updatePowerVisual(getPowerFromEvent(e));
+        }, { passive: false });
+        window.addEventListener('touchend', () => {
+            if (!isDraggingPower) return;
+            isDraggingPower = false;
+            const p = dragPower;
+            updatePowerVisual(0);
+            powerHint.textContent = 'ARRASTE PARA A DIREITA ➔';
+            if (p >= 0.05) executeShot(aimAngle, p, cueSpinX, cueSpinY, true);
+        });
+
+        // Seletor de Spin
+        const spinPad = document.getElementById('spinPad');
+        const spinDot = document.getElementById('spinDot');
+        const spinLabel = document.getElementById('spinLabel');
+        let isDraggingSpin = false;
+
+        function setSpinFromEvent(e) {
+            const rect = spinPad.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            const maxR = rect.width * 0.38;
+            let dx = clientX - cx;
+            let dy = clientY - cy;
+            const d = Math.hypot(dx, dy);
+            if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+            cueSpinX = dx / maxR;
+            cueSpinY = dy / maxR;
+            updateSpinUI();
+        }
+
+        function updateSpinUI() {
+            spinDot.style.left = `${50 + cueSpinX * 38}%`;
+            spinDot.style.top = `${50 + cueSpinY * 38}%`;
+            if (Math.hypot(cueSpinX, cueSpinY) < 0.15) {
+                spinLabel.textContent = 'Centro';
+            } else {
+                const v = cueSpinY < -0.25 ? 'Seguida' : (cueSpinY > 0.25 ? 'Puxada' : '');
+                const h = cueSpinX < -0.25 ? 'Esq.' : (cueSpinX > 0.25 ? 'Dir.' : '');
+                spinLabel.textContent = [v, h].filter(Boolean).join(' + ') || 'Leve';
+            }
+        }
+
+        spinPad.addEventListener('mousedown', e => { isDraggingSpin = true; setSpinFromEvent(e); });
+        window.addEventListener('mousemove', e => { if (isDraggingSpin) setSpinFromEvent(e); });
+        window.addEventListener('mouseup', () => { isDraggingSpin = false; });
+        spinPad.addEventListener('touchstart', e => { e.preventDefault(); isDraggingSpin = true; setSpinFromEvent(e); }, { passive: false });
+        window.addEventListener('touchmove', e => { if (isDraggingSpin) setSpinFromEvent(e); }, { passive: false });
+        window.addEventListener('touchend', () => { isDraggingSpin = false; });
+        document.getElementById('btnResetSpin').addEventListener('click', () => {
+            cueSpinX = 0; cueSpinY = 0; updateSpinUI();
+        });
+
+        // =========================================================================
+        // 10. MULTIPLAYER ONLINE (SALAS FIRESTORE) & HISTÓRICO
+        // =========================================================================
+        function generateRoomCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 5; i++) code += chars[Math.floor(Math.random() * chars.length)];
+            return code;
+        }
+
+        function getPlayerName() {
+            const val = document.getElementById('playerNameInput').value.trim();
+            return val || 'Jogador ' + Math.floor(100 + Math.random() * 900);
+        }
+
+        async function createOnlineRoom() {
+            if (!onlineEnabled || !currentUser) {
+                showToast('Conexão online indisponível. Iniciando Modo Local!', 'warn');
+                startLocalGame();
+                return;
+            }
+            const code = generateRoomCode();
+            const myName = getPlayerName();
+            const initialBalls = createInitialBalls().map(b => ({ id: b.id, x: b.x, y: b.y, pocketed: false }));
+
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+            await setDoc(roomRef, {
+                code,
+                status: 'waiting',
+                p1: { uid: currentUser.uid, name: myName },
+                p2: null,
+                turn: 'p1',
+                ballInHand: false,
+                isBreak: true,
+                p1Group: null,
+                p2Group: null,
+                winner: null,
+                loser: null,
+                reason: '',
+                balls: initialBalls,
+                lastShot: null,
+                createdAt: Date.now()
+            });
+
+            joinRoomSession(code, 'p1');
+            showToast(`Sala ${code} criada! Compartilhe o código.`, 'success');
+        }
+
+        async function joinOnlineRoom(code) {
+            if (!onlineEnabled || !currentUser) {
+                showToast('Conexão online indisponível neste ambiente.', 'error');
+                return;
+            }
+            code = code.trim().toUpperCase();
+            if (code.length < 4) { showToast('Digite um código válido.', 'warn'); return; }
+
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+            const snap = await getDoc(roomRef);
+            if (!snap.exists()) { showToast('Sala não encontrada!', 'error'); return; }
+
+            const data = snap.data();
+            if (data.p1?.uid === currentUser.uid) {
+                joinRoomSession(code, 'p1');
+                return;
+            }
+            if (data.p2 && data.p2.uid !== currentUser.uid) {
+                showToast('Esta sala já está cheia!', 'error');
+                return;
+            }
+
+            const myName = getPlayerName();
+            await updateDoc(roomRef, {
+                p2: { uid: currentUser.uid, name: myName },
+                status: 'playing'
+            });
+            joinRoomSession(code, 'p2');
+            showToast(`Você entrou na sala ${code}!`, 'success');
+        }
+
+        function joinRoomSession(code, role) {
+            currentRoomId = code;
+            myRole = role;
+            gameState.mode = 'online';
+            balls = createInitialBalls();
+            openGameScreen();
+
+            document.getElementById('roomBanner').classList.remove('hidden');
+            document.getElementById('displayRoomCode').textContent = code;
+
+            if (roomUnsub) roomUnsub();
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+            roomUnsub = onSnapshot(roomRef, snap => {
+                if (!snap.exists()) return;
+                const data = snap.data();
+
+                gameState.status = data.status;
+                gameState.p1 = { uid: data.p1?.uid || '', name: data.p1?.name || 'Jogador 1', group: data.p1Group || null };
+                gameState.p2 = { uid: data.p2?.uid || '', name: data.p2?.name || 'Aguardando...', group: data.p2Group || null };
+                gameState.turn = data.turn || 'p1';
+                gameState.ballInHand = !!data.ballInHand;
+                gameState.isBreak = !!data.isBreak;
+                gameState.winner = data.winner;
+                gameState.loser = data.loser;
+                gameState.reason = data.reason || '';
+
+                document.getElementById('waitingOpponentMsg').classList.toggle('hidden', !!data.p2);
+
+                // Se recebeu uma nova tacada do adversário, reproduzir animação
+                if (data.lastShot && data.lastShot.ts > lastShotTimestamp && data.lastShot.by !== myRole) {
+                    lastShotTimestamp = data.lastShot.ts;
+                    const cue = getCueBall();
+                    if (cue && typeof data.lastShot.cueX === 'number') {
+                        cue.x = data.lastShot.cueX;
+                        cue.y = data.lastShot.cueY;
+                    }
+                    executeShot(data.lastShot.angle, data.lastShot.power, data.lastShot.spinX || 0, data.lastShot.spinY || 0, false);
+                } else if (!isSimulating && Array.isArray(data.balls)) {
+                    // Sincronizar posições consolidadas
+                    data.balls.forEach(sb => {
+                        const localB = balls.find(b => b.id === sb.id);
+                        if (localB) {
+                            localB.x = sb.x; localB.y = sb.y; localB.pocketed = sb.pocketed;
+                            localB.vx = 0; localB.vy = 0;
+                        }
+                    });
+                }
+
+                updateHUD();
+                if (gameState.status === 'finished') showGameOverModal();
+                else document.getElementById('gameOverModal').classList.add('hidden');
+            }, err => {
+                console.error('Erro no listener da sala:', err);
+            });
+        }
+
+        function listenOpenRooms() {
+            if (!onlineEnabled || !currentUser) return;
+            const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'rooms');
+            roomsListUnsub = onSnapshot(colRef, snap => {
+                const openRooms = [];
+                snap.forEach(d => {
+                    const data = d.data();
+                    if (data.status === 'waiting' && !data.p2) openRooms.push(data);
+                });
+                openRooms.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                document.getElementById('openRoomsCount').textContent = openRooms.length;
+                const listEl = document.getElementById('openRoomsList');
+                if (openRooms.length === 0) {
+                    listEl.innerHTML = `<div class="text-center text-slate-500 text-xs py-10">Nenhuma sala aguardando jogador.<br>Crie uma sala ao lado!</div>`;
+                    return;
+                }
+                listEl.innerHTML = '';
+                openRooms.slice(0, 12).forEach(r => {
+                    const item = document.createElement('div');
+                    item.className = 'bg-slate-950/80 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2';
+                    item.innerHTML = `
+                        <div>
+                            <div class="font-bold text-white text-xs">${r.p1?.name || 'Jogador'}</div>
+                            <div class="text-[11px] font-mono text-amber-400">Sala: ${r.code}</div>
+                        </div>
+                        <button class="btn-game btn-emerald text-white text-xs font-bold px-3 py-1.5 rounded-lg">Jogar</button>
+                    `;
+                    item.querySelector('button').addEventListener('click', () => joinOnlineRoom(r.code));
+                    listEl.appendChild(item);
+                });
+            }, err => {
+                console.error('Erro ao listar salas:', err);
+            });
+        }
+
+        function listenMatchHistory() {
+            if (!onlineEnabled || !currentUser) return;
+            const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'history');
+            historyUnsub = onSnapshot(colRef, snap => {
+                const items = [];
+                snap.forEach(d => items.push(d.data()));
+                items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                localHistoryCache = items;
+                renderHistoryModal();
+            }, err => {
+                console.error('Erro ao carregar histórico:', err);
+            });
+        }
+
+        function renderHistoryModal() {
+            const lbEl = document.getElementById('leaderboardList');
+            const mhEl = document.getElementById('matchHistoryList');
+
+            if (localHistoryCache.length === 0) {
+                lbEl.innerHTML = `<div class="text-slate-500">Nenhuma partida registrada ainda.</div>`;
+                mhEl.innerHTML = `<div class="text-slate-500">Sem histórico de partidas.</div>`;
+                return;
+            }
+
+            // Calcular ranking
+            const stats = {};
+            localHistoryCache.forEach(m => {
+                if (!stats[m.winner]) stats[m.winner] = { w: 0, l: 0 };
+                if (!stats[m.loser]) stats[m.loser] = { w: 0, l: 0 };
+                stats[m.winner].w++;
+                stats[m.loser].l++;
+            });
+            const sorted = Object.entries(stats).sort((a, b) => b[1].w - a[1].w || a[1].l - b[1].l);
+
+            lbEl.innerHTML = sorted.slice(0, 8).map(([name, s], i) => `
+                <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between">
+                    <span class="font-bold text-white truncate">${i + 1}. ${name}</span>
+                    <span class="font-mono text-[11px]"><span class="text-emerald-400 font-bold">${s.w}V</span> / <span class="text-red-400">${s.l}D</span></span>
+                </div>
+            `).join('');
+
+            mhEl.innerHTML = localHistoryCache.slice(0, 20).map(m => {
+                const dt = m.createdAt ? new Date(m.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+                return `
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                        <div>
+                            <span class="text-emerald-400 font-bold">🏆 ${m.winner}</span>
+                            <span class="text-slate-500 mx-1">venceu</span>
+                            <span class="text-red-400 font-semibold">${m.loser}</span>
+                            <div class="text-[11px] text-slate-400 mt-0.5">${m.reason || ''}</div>
+                        </div>
+                        <span class="text-[10px] text-slate-500 font-mono shrink-0">${dt}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // =========================================================================
+        // 11. MODO LOCAL, HUD E CONTROLES DE TELA
+        // =========================================================================
+        function startLocalGame() {
+            currentRoomId = null;
+            myRole = 'local';
+            const n1 = getPlayerName();
+            gameState = {
+                mode: 'local',
+                status: 'playing',
+                p1: { uid: 'p1', name: n1, group: null },
+                p2: { uid: 'p2', name: 'Jogador 2', group: null },
+                turn: 'p1',
+                ballInHand: false,
+                isBreak: true,
+                winner: null,
+                loser: null,
+                reason: ''
+            };
+            balls = createInitialBalls();
+            document.getElementById('roomBanner').classList.add('hidden');
+            openGameScreen();
+            updateHUD();
+        }
+
+        function openGameScreen() {
+            document.getElementById('lobbyScreen').classList.add('hidden');
+            document.getElementById('gameScreen').classList.remove('hidden');
+            document.getElementById('btnLeaveRoom').classList.remove('hidden');
+            setTimeout(resizeCanvas, 30);
+        }
+
+        function leaveToLobby() {
+            if (roomUnsub) { roomUnsub(); roomUnsub = null; }
+            currentRoomId = null;
+            isSimulating = false;
+            document.getElementById('gameOverModal').classList.add('hidden');
+            document.getElementById('gameScreen').classList.add('hidden');
+            document.getElementById('btnLeaveRoom').classList.add('hidden');
+            document.getElementById('lobbyScreen').classList.remove('hidden');
+        }
+
+        function renderRemainingBalls(containerId, group) {
+            const el = document.getElementById(containerId);
+            if (!group) { el.innerHTML = `<span class="text-[10px] text-slate-500">Mesa aberta</span>`; return; }
+            const ids = group === 'solids' ? [1,2,3,4,5,6,7] : [9,10,11,12,13,14,15];
+            const rem = ids.filter(id => !balls.find(b => b.id === id)?.pocketed);
+            if (rem.length === 0) {
+                el.innerHTML = `<span class="text-[10px] font-black text-amber-400">🎱 ENCAÇAPE A BOLA 8!</span>`;
+                return;
+            }
+            el.innerHTML = rem.map(id => {
+                const c = BALL_COLORS[id];
+                const stripeStyle = id >= 9 ? `background: linear-gradient(180deg, #fff 20%, ${c} 20%, ${c} 80%, #fff 80%);` : `background: ${c};`;
+                return `<span class="w-4 h-4 rounded-full inline-flex items-center justify-center text-[8px] font-black text-slate-950 border border-white/40 shadow" style="${stripeStyle}"><span class="bg-white/90 rounded-full w-2.5 h-2.5 flex items-center justify-center">${id}</span></span>`;
+            }).join('');
+        }
+
+        function updateHUD() {
+            document.getElementById('p1Name').textContent = gameState.p1.name;
+            document.getElementById('p2Name').textContent = gameState.p2.name;
+
+            const gLabel = g => g === 'solids' ? 'Lisas (1-7)' : (g === 'stripes' ? 'Listradas (9-15)' : 'Aberta');
+            document.getElementById('p1GroupBadge').textContent = gLabel(gameState.p1.group);
+            document.getElementById('p2GroupBadge').textContent = gLabel(gameState.p2.group);
+
+            renderRemainingBalls('p1Balls', gameState.p1.group);
+            renderRemainingBalls('p2Balls', gameState.p2.group);
+
+            const p1Turn = gameState.turn === 'p1' && gameState.status === 'playing';
+            const p2Turn = gameState.turn === 'p2' && gameState.status === 'playing';
+
+            document.getElementById('cardP1').classList.toggle('turn-active', p1Turn);
+            document.getElementById('cardP2').classList.toggle('turn-active', p2Turn);
+            document.getElementById('p1TurnTag').classList.toggle('hidden', !p1Turn);
+            document.getElementById('p2TurnTag').classList.toggle('hidden', !p2Turn);
+
+            const statusBar = document.getElementById('statusBar');
+            if (gameState.status === 'waiting') {
+                statusBar.textContent = 'Aguardando o 2º jogador entrar na sala...';
+            } else if (gameState.status === 'finished') {
+                statusBar.textContent = `Partida encerrada! Vencedor: ${gameState.winner}`;
+            } else if (gameState.ballInHand) {
+                statusBar.textContent = isMyTurn()
+                    ? '✋ BOLA NA MÃO: Arraste a bola branca na mesa e solte para posicionar!'
+                    : `✋ ${gameState[gameState.turn].name} está posicionando a bola branca...`;
+            } else {
+                const activeName = gameState[gameState.turn].name;
+                statusBar.textContent = isMyTurn()
+                    ? `🎱 Sua vez (${activeName})! Mire e arraste a barra de força.`
+                    : `⏳ Aguardando tacada de ${activeName}...`;
+            }
+        }
+
+        function showGameOverModal() {
+            document.getElementById('winnerNameDisplay').textContent = gameState.winner || '-';
+            document.getElementById('loserNameDisplay').textContent = gameState.loser || '-';
+            document.getElementById('gameOverReason').textContent = gameState.reason || '';
+            document.getElementById('gameOverModal').classList.remove('hidden');
+        }
+
+        // =========================================================================
+        // 12. EVENTOS DE BOTÕES E INICIALIZAÇÃO
+        // =========================================================================
+        document.getElementById('btnCreateRoom').addEventListener('click', createOnlineRoom);
+        document.getElementById('btnLocalMode').addEventListener('click', startLocalGame);
+        document.getElementById('btnJoinCode').addEventListener('click', () => {
+            joinOnlineRoom(document.getElementById('roomCodeInput').value);
+        });
+
+        document.getElementById('btnCopyCode').addEventListener('click', () => {
+            const code = document.getElementById('displayRoomCode').textContent;
+            const ta = document.createElement('textarea');
+            ta.value = code;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+            showToast(`Código ${code} copiado!`, 'success');
+        });
+
+        document.getElementById('btnLeaveRoom').addEventListener('click', leaveToLobby);
+        document.getElementById('btnBackToLobby').addEventListener('click', leaveToLobby);
+
+        document.getElementById('btnRematch').addEventListener('click', () => {
+            document.getElementById('gameOverModal').classList.add('hidden');
+            balls = createInitialBalls();
+            gameState.status = 'playing';
+            gameState.turn = 'p1';
+            gameState.ballInHand = false;
+            gameState.isBreak = true;
+            gameState.p1.group = null;
+            gameState.p2.group = null;
+            gameState.winner = null;
+            gameState.loser = null;
+            gameState.reason = '';
+            updateHUD();
+            syncStateToFirebase();
+        });
+
+        document.getElementById('btnForfeit').addEventListener('click', () => {
+            if (gameState.status !== 'playing') return;
+            document.getElementById('forfeitModal').classList.remove('hidden');
+        });
+        document.getElementById('btnCancelForfeit').addEventListener('click', () => {
+            document.getElementById('forfeitModal').classList.add('hidden');
+        });
+        document.getElementById('btnConfirmForfeit').addEventListener('click', () => {
+            document.getElementById('forfeitModal').classList.add('hidden');
+            const loserKey = gameState.mode === 'online' ? myRole : gameState.turn;
+            const winnerKey = loserKey === 'p1' ? 'p2' : 'p1';
+            finishMatch(winnerKey, loserKey, `${gameState[loserKey].name} desistiu da partida.`);
+        });
+
+        document.getElementById('btnHistory').addEventListener('click', () => {
+            renderHistoryModal();
+            document.getElementById('historyModal').classList.remove('hidden');
+        });
+        document.getElementById('btnCloseHistory').addEventListener('click', () => {
+            document.getElementById('historyModal').classList.add('hidden');
+        });
+
+        document.getElementById('btnSound').addEventListener('click', e => {
+            SoundFX.muted = !SoundFX.muted;
+            e.currentTarget.textContent = SoundFX.muted ? '🔇' : '🔊';
+        });
+
+        document.getElementById('btnFeltTheme').addEventListener('click', () => {
+            feltThemeIdx = (feltThemeIdx + 1) % FELT_THEMES.length;
+            document.getElementById('feltThemeLabel').textContent = FELT_THEMES[feltThemeIdx].name;
+        });
+
+        window.addEventListener('resize', resizeCanvas);
+
+        window.onload = function () {
+            balls = createInitialBalls();
+            resizeCanvas();
+            initFirebase();
+            gameLoop();
+        };
+    </script>
+</body>
+</html>
