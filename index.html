@@ -1785,7 +1785,7 @@
       $('p1Card').classList.toggle('active', state.phase !== 'gameOver' && state.turn === 1);
       $('p2Card').classList.toggle('active', state.phase !== 'gameOver' && state.turn === 2);
 
-      const gTxt = (g) => g === 'solid' ? 'Lisas' : (g === 'stripe' ? 'Listradas' : 'Aberta');
+      const gTxt = (g) => !g ? 'Aberta' : (remainingInGroup(g) === 0 ? 'Bola 8 🎱' : (g === 'solid' ? 'Lisas' : 'Listradas'));
       $('p1Group').textContent = gTxt(state.p1Group);
       $('p2Group').textContent = gTxt(state.p2Group);
       $('p1Group').className = 'p-tag ' + (state.p1Group || '');
@@ -1889,7 +1889,14 @@
       const now = Date.now();
       if (now - lastAimSend < 80) return;
       lastAimSend = now;
-      const payload = { by: CLIENT_ID, angle: +state.aimAngle.toFixed(4), power: +state.power.toFixed(2), bx: bihX, by: bihY, ts: now };
+      const payload = {
+        by: CLIENT_ID,
+        angle: +state.aimAngle.toFixed(4),
+        power: +state.power.toFixed(2),
+        bx: typeof bihX === 'number' ? +bihX.toFixed(1) : null,
+        by: typeof bihY === 'number' ? +bihY.toFixed(1) : null,
+        ts: now
+      };
       if (roomRef) { try { roomRef.child('aim').set(payload).catch(() => {}); } catch (_) {} }
       if (bc && state.roomCode) bc.postMessage({ room: state.roomCode, from: CLIENT_ID, type: 'aim', data: payload });
     }
@@ -2512,6 +2519,12 @@
       const potted8 = potted.includes(8);
       const non8 = potted.filter(id => id !== 8);
 
+      // Quantas bolas do jogador caíram nesta tacada e quantas restavam ANTES dela
+      const pottedOwnCount = myGrp ? non8.filter(id => getGroup(id) === myGrp).length : 0;
+      const remAfter = myGrp ? remainingInGroup(myGrp) : 7;
+      const remBeforeShot = myGrp ? remAfter + pottedOwnCount : 7;
+      const needed8BeforeShot = !!myGrp && remBeforeShot === 0;
+
       if (non8.length) {
         if (cur === 1) state.p1Potted += non8.length;
         else state.p2Potted += non8.length;
@@ -2527,12 +2540,10 @@
             state.pipeBalls = state.pipeBalls.filter(x => x.id !== 8);
           }
         } else {
-          // Para ganhar na 8: grupo já definido, 0 bolas restantes ANTES da tacada
-          // (ou seja, não encaçapou outra bola do próprio grupo na mesma tacada),
+          // Para ganhar na 8: grupo já definido, 0 bolas restantes ANTES da tacada,
           // sem falta na branca e acertou a 8 primeiro!
-          const remAfter = myGrp ? remainingInGroup(myGrp) : 7;
-          const pottedOwnWith8 = myGrp && non8.some(id => getGroup(id) === myGrp);
-          const legal8 = !!myGrp && remAfter === 0 && !pottedOwnWith8 && !meta.scratch && meta.firstHit === 8;
+          const pottedOwnWith8 = pottedOwnCount > 0;
+          const legal8 = needed8BeforeShot && !meta.scratch && meta.firstHit === 8;
 
           state.turnId++;
           if (legal8) {
@@ -2568,18 +2579,19 @@
         foul = true;
         msg = `Falta! Nenhuma bola atingida — Bola na mão!`;
       } else if (myGrp) {
-        const need8 = remainingInGroup(myGrp) === 0;
-        if (need8 && meta.firstHit !== 8) {
+        if (needed8BeforeShot && meta.firstHit !== 8) {
           foul = true;
           msg = `Falta! ${curName} precisava acertar a Bola 8 primeiro!`;
-        } else if (!need8 && getGroup(meta.firstHit) !== myGrp) {
+        } else if (!needed8BeforeShot && getGroup(meta.firstHit) !== myGrp) {
           foul = true;
           msg = `Falta! Acertou bola do adversário primeiro!`;
         }
       } else if (meta.firstHit === 8) {
         foul = true;
         msg = `Falta! Mesa aberta — não pode acertar a 8 primeiro!`;
-      } else if (!meta.railHit && non8.length === 0) {
+      }
+
+      if (!foul && !meta.railHit && non8.length === 0) {
         foul = true;
         msg = `Falta! Nenhuma bola tocou tabela nem caiu!`;
       }
@@ -2597,9 +2609,11 @@
         } else if (state.isBreak) {
           keepTurn = true;
           msg = `Boa saída! ${curName} continua.`;
-        } else if (myGrp && non8.some(id => getGroup(id) === myGrp)) {
+        } else if (myGrp && pottedOwnCount > 0) {
           keepTurn = true;
-          msg = `Bola ${non8.join(', ')} na caçapa! ${curName} continua.`;
+          msg = remAfter === 0
+            ? `Todas as suas bolas foram encaçapadas! ${curName} vai para a Bola 8!`
+            : `Bola ${non8.join(', ')} na caçapa! ${curName} continua.`;
         }
       }
 
