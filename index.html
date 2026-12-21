@@ -1177,7 +1177,8 @@
     p1Potted: 0,
     p2Potted: 0,
     matchLog: [],
-    isPortrait: false
+    isPortrait: false,
+    lastFinishedMatchId: ''
   };
 
   function addMatchLog(icon, text, color) {
@@ -1303,7 +1304,7 @@
   }
 
   function isMyTurn() {
-    if (state.phase === 'moving' || state.phase === 'gameOver') return false;
+    if (state.phase === 'moving' || state.phase === 'gameOver' || state.phase === 'sync') return false;
     if (state.mode === 'local') return true;
     return state.turn === state.myPlayer;
   }
@@ -1537,14 +1538,15 @@
 
   function finishTurn() {
     if (state.mode !== 'local' && !state.isHost) {
-      state.phase = 'aim';
+      state.phase = 'sync';
       updateHUD();
       return;
     }
     const cur = state.turn, other = cur === 1 ? 2 : 1;
     const curName = cur === 1 ? state.p1Name : state.p2Name;
     const otherName = other === 1 ? state.p1Name : state.p2Name;
-    const p8 = state.pocketedTurn.includes(8);
+    const ball8 = state.balls.find(b => b.id === 8);
+    const p8 = state.pocketedTurn.includes(8) || (ball8 && ball8.p);
     const non8 = state.pocketedTurn.filter(id => id !== 8);
     if (cur === 1) state.p1Potted += non8.length;
     else state.p2Potted += non8.length;
@@ -1552,11 +1554,23 @@
     if (p8) {
       const g = getGroup(cur);
       const rem = g ? state.balls.filter(b => !b.p && b.id !== 0 && b.id !== 8 && (g === 'solid' ? b.id <= 7 : b.id >= 9)).length : 1;
-      const illegal = state.isBreak || state.scratch || rem > 0;
+      const clearedSameShot = g ? non8.some(id => g === 'solid' ? id <= 7 : id >= 9) : false;
+      const wrongFirstHit = state.firstHit !== 8;
+      const illegal = state.isBreak || state.scratch || !g || rem > 0 || clearedSameShot || wrongFirstHit;
       const w = illegal ? other : cur;
-      const msg = illegal ? (curName + ' encaçapou a 8 ilegalmente.') : (curName + ' encaçapou a Bola 8 e venceu!');
+      let msg;
+      if (!illegal) {
+        msg = curName + ' encaçapou a Bola 8 e venceu!';
+      } else if (state.scratch) {
+        msg = curName + ' perdeu: encaçapou a Bola 8 junto com a branca!';
+      } else if (state.isBreak || !g || rem > 0 || clearedSameShot) {
+        msg = curName + ' perdeu: encaçapou a Bola 8 antes de limpar suas bolas!';
+      } else {
+        msg = curName + ' perdeu: encaçapou a Bola 8 sem acertá-la primeiro!';
+      }
+      state.turnId++;
       endMatch(w, msg, false);
-      if (state.mode !== 'local') netSendState(msg, w);
+      if (state.mode !== 'local') netSendState(msg, w, false);
       return;
     }
 
@@ -1601,12 +1615,13 @@
       state.phase = 'aim';
     }
     updateHUD();
-    if (state.mode !== 'local') netSendState(msg, null);
+    if (state.mode !== 'local') netSendState(msg, null, false);
   }
 
   function endMatch(winner, reason, fromNet) {
     if (state.phase === 'gameOver') return;
     state.phase = 'gameOver';
+    state.lastFinishedMatchId = state.matchId;
     const wName = winner === 1 ? state.p1Name : state.p2Name;
     const lName = winner === 1 ? state.p2Name : state.p1Name;
     const duration = formatDuration((Date.now() - state.matchStart) / 1000);
@@ -1999,50 +2014,58 @@
     $('badgeMain').textContent = state.mode === 'local'
       ? '8-BALL'
       : (state.roomCode || 'ONLINE') + (state.pingMs ? ' · ' + state.pingMs + 'ms' : '');
-    $('badgeSub').textContent = state.mode === 'local'
-      ? ('VEZ: ' + (state.turn === 1 ? state.p1Name : state.p2Name).slice(0, 10))
-      : (state.turn === state.myPlayer ? 'SUA VEZ' : 'VEZ DO RIVAL');
+    $('badgeSub').textContent = state.phase === 'gameOver'
+      ? 'FIM DE JOGO'
+      : state.phase === 'sync'
+        ? 'SINCRONIZANDO...'
+        : state.mode === 'local'
+          ? ('VEZ: ' + (state.turn === 1 ? state.p1Name : state.p2Name).slice(0, 10))
+          : (state.turn === state.myPlayer ? 'SUA VEZ' : 'VEZ DO RIVAL');
     $('bihBanner').classList.toggle('hidden', !(state.phase === 'ballInHand' && isMyTurn()));
-    $('hudNetDot').className = 'dot ' + (state.fbConnected ? 'ok' : (state.mode === 'bc' ? 'ok' : ''));
-  }
-
-  function updatePowerUI(p) {
-    const pct = Math.round(Math.max(0, Math.min(1, p)) * 100);
-    if (state.isPortrait) {
-      $('powerFill').style.width = 'calc(' + pct + '% - 12px)';
-      $('powerFill').style.height = '';
-      const shift = Math.max(24, ($('powerRail').clientWidth || 160) * 0.44);
-      $('powerCue').style.transform = 'translateX(' + ((pct / 100) * shift) + 'px)';
-    } else {
-      $('powerFill').style.height = 'calc(' + pct + '% - 10px)';
-      $('powerFill').style.width = '';
-      const shift = Math.max(18, ($('powerRail').clientHeight || 150) * 0.24);
-      $('powerCue').style.transform = 'translateY(' + ((pct / 100) * shift) + 'px)';
+  function netSendState(msg, winner, isForfeit) {
+    const payload = {
+      turnId: state.turnId, turn: state.turn, p1Group: state.p1Group, p2Group: state.p2Group,
+      ballInHand: state.phase === 'ballInHand', isBreak: state.isBreak, msg: msg || '', winner: winner || null,
+      forfeit: !!isForfeit, by: CLIENT_ID,
+      matchId: state.matchId, p1Potted: state.p1Potted, p2Potted: state.p2Potted,
+      balls: state.balls.map(b => ({ id: b.id, x: b.x, y: b.y, p: b.p })),
+      pipe: state.pipeBalls.map(p => p.id)
+    };
+    if (state.mode === 'online' && roomRef) {
+      try { roomRef.update({ status: winner ? 'finished' : 'playing', updatedAt: Date.now(), state: payload }).catch(() => {}); } catch (_) {}
+    } else if (bc && state.roomCode) {
+      bc.postMessage({ room: state.roomCode, from: CLIENT_ID, type: 'state', data: payload });
     }
-    $('powerPct').textContent = pct + '%';
   }
 
-  function updateSpinUI() {
-    state.spinX = Math.max(-0.85, Math.min(0.85, Number.isFinite(state.spinX) ? state.spinX : 0));
-    state.spinY = Math.max(-0.85, Math.min(0.85, Number.isFinite(state.spinY) ? state.spinY : 0));
-    const px = 50 + state.spinX * 42, py = 50 + state.spinY * 42;
-    $('hudSpinDot').style.left = px + '%'; $('hudSpinDot').style.top = py + '%';
-    $('spinPadDot').style.left = px + '%'; $('spinPadDot').style.top = py + '%';
-    const d = [];
-    if (state.spinY > 0.2) d.push('Puxada'); else if (state.spinY < -0.2) d.push('Seguida');
-    if (state.spinX < -0.2) d.push('Esq.'); else if (state.spinX > 0.2) d.push('Dir.');
-    $('spinDesc').textContent = d.length ? d.join(' + ') : 'Centro (Sem Efeito)';
-  }
-
-  // ============================================================
-  // REDE: FIREBASE REALTIME DATABASE + BROADCASTCHANNEL
-  // ============================================================
-  let roomRef = null, lastAimSend = 0;
-
-  function setFbStatus(ok, text) {
-    state.fbConnected = ok;
-    $('fbDot').className = 'dot ' + (ok ? 'ok' : 'err');
-    $('fbText').textContent = text;
+  function applyRemoteState(st) {
+    if (!st) return;
+    if (st.by && st.by === CLIENT_ID) return;
+    if (st.winner && st.matchId && st.matchId === state.lastFinishedMatchId) return;
+    const isGameOverSync = !!st.winner && state.phase !== 'gameOver';
+    if (!isGameOverSync && st.turnId <= state.turnId) return;
+    state.turnId = Math.max(state.turnId, st.turnId || 0);
+    state.turn = st.turn;
+    state.p1Group = st.p1Group || null;
+    state.p2Group = st.p2Group || null;
+    state.isBreak = !!st.isBreak;
+    if (st.matchId) state.matchId = st.matchId;
+    if (typeof st.p1Potted === 'number') state.p1Potted = st.p1Potted;
+    if (typeof st.p2Potted === 'number') state.p2Potted = st.p2Potted;
+    if (Array.isArray(st.balls)) {
+      st.balls.forEach(sb => {
+        const b = state.balls.find(x => x.id === sb.id);
+        if (b) { b.x = sb.x; b.y = sb.y; b.p = !!sb.p; b.vx = 0; b.vy = 0; }
+      });
+    }
+    if (Array.isArray(st.pipe)) st.pipe.forEach(addPipeBall);
+    if (st.winner) {
+      endMatch(st.winner, st.msg || 'Fim de partida.', true);
+      if (st.msg) showToast(st.msg);
+      return;
+    }
+    state.phase = st.ballInHand ? 'ballInHand' : 'aim';
+    if (st.msg) showToast(st.msg);
     updateHUD();
   }
 
@@ -2159,9 +2182,9 @@
           executeShot(d.shot.angle, d.shot.power, d.shot.sx, d.shot.sy, true);
         }
       }
-      if (d.state && !state.isHost) applyRemoteState(d.state);
+      if (d.state && (!state.isHost || d.state.forfeit)) applyRemoteState(d.state);
       if (d.rematch && d.rematch.host && d.rematch.guest && state.phase === 'gameOver') {
-        if (state.isHost) ref.update({ rematch: { host: false, guest: false }, status: 'playing', shot: null }).catch(() => {});
+        if (state.isHost) ref.update({ rematch: { host: false, guest: false }, status: 'playing', shot: null, state: null }).catch(() => {});
         resetMatch('online');
         showToast('Revanche iniciada!');
       }
@@ -2227,7 +2250,7 @@
         state.aimAngle = m.data.angle; state.power = m.data.power; state.spinX = m.data.sx; state.spinY = m.data.sy; updateSpinUI();
       } else if (m.type === 'shot' && m.data.shooter !== state.myPlayer) {
         executeShot(m.data.angle, m.data.power, m.data.sx, m.data.sy, true);
-      } else if (m.type === 'state' && !state.isHost) {
+      } else if (m.type === 'state' && (!state.isHost || m.data.forfeit)) {
         applyRemoteState(m.data);
       } else if (m.type === 'rematch') {
         state.rematchOther = true;
@@ -2586,9 +2609,10 @@
   $('btnForfeit').addEventListener('click', () => {
     $('menuModal').classList.add('hidden');
     const l = state.mode === 'local' ? state.turn : state.myPlayer, w = l === 1 ? 2 : 1;
-    const msg = (l === 1 ? state.p1Name : state.p2Name) + ' desistiu.';
+    const msg = (l === 1 ? state.p1Name : state.p2Name) + ' desistiu e perdeu a partida.';
+    state.turnId++;
     endMatch(w, msg, false);
-    if (state.mode !== 'local') netSendState(msg, w);
+    if (state.mode !== 'local') netSendState(msg, w, true);
   });
   const toLobby = () => {
     leaveRoom();
